@@ -1,11 +1,11 @@
 """Private, repeatable review inventory. An inventory never approves source facts."""
 from collections import Counter, defaultdict
 from datetime import date
-import hashlib
 import json
 from pathlib import Path
 import re
 
+from .backup import asset_reference, checksum
 from .core import WindError, atomic_write, canonical, utc_now
 
 
@@ -99,8 +99,8 @@ def make_worklist(store):
                             'identity_confirmed': False})
     source_checks = []
     for document in documents.values():
-        asset = store.root / document['asset']
-        valid = asset.is_file() and hashlib.sha256(asset.read_bytes()).hexdigest() == document['sha256']
+        asset = store.root / asset_reference(document)
+        valid = asset.is_file() and checksum(asset) == document['sha256']
         source_checks.append({'document_id': document['id'], 'hash_valid': valid})
     entries = []
     for page in pages.values():

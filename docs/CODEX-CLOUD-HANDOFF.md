@@ -40,7 +40,7 @@ python -m wind_map --runtime "$review_runtime" review-worklist "$review_runtime/
 
 인계 브랜치에는 검토 목록, 비공개 사업 추적 내보내기, 기한·사업지 주소의 이력 처리, 지역·중복 용량 검증, 백업 보관, 합성 회귀 테스트가 있다. 대장 전쪽을 육안으로 확인했으며, 일부 쪽은 모든 행의 유형 또는 이어쓰기를 확정할 근거가 더 필요하다. 반복 대장번호와 사업자·부지 등 원문 근거가 일치하는 행은 사업 또는 잠정 허가에 연결했다. 연결과 법적 허가 동일성 확정은 각각 검증한다. 미승인 쪽과 미연결 행부터 재개하고, 지역 합계와 변경 이력은 실제 검토 자료가 있는 환경에서 검산한다.
 
-2026-11-30 검토에서는 최초 허가, 사업자 승계, 합병과 반납 표기를 후속 변경 및 공개 근거와 대조해 추적 연결을 보강했다. 전기위원회 회의록, 대장 이미지와 해당 시기의 공적 필지 기록을 대조해 발전원과 대장에 기재된 부지 유형을 확인했다. 원문만으로 효력일이나 설비 범위를 확인하기 어려운 사례는 추적 대상으로 보존하고, 중복 용량 가능성이 있는 사례는 집계 검증 대상으로 남겼다. 검토본과 일관 백업에서 날짜별 이력과 지역 집계를 비교하고 기존 승인·사업·이력의 보존을 확인했다.
+2026-11-30 검토에서는 최초 허가, 사업자 승계, 합병과 반납 표기를 후속 변경 및 공개 근거와 대조해 추적 연결을 보강했다. 전기위원회 회의록, 대장 이미지와 해당 시기의 공적 필지 기록을 대조해 발전원과 대장에 기재된 부지 유형을 확인했다. 최신 완료 묶음에서는 해상 설치가 확인된 실증 설비를 육상 검토 범위에서 제외하고, 별도 허가의 설비 범위는 근거가 확보될 때까지 보류했다. 검토본과 일관 백업에서 날짜별 이력과 지역 집계를 비교하고 기존 승인·사업·이력, 원본 해시와 발행 차단을 확인했다.
 
 다음 검토는 인계 시점의 미연결 후보와 미분류 행부터 이어간다. 특히 육상·해상 범위가 불명확한 사업, 설비와 용량이 서로 다른 출처, 이어쓰기의 발전원 표기를 원문에서 대조한다. 연결된 관측에는 임시 사업·허가 연결이 포함되므로 법적 허가 동일성, 반복 번호, 권역별 집계 및 발행 검증은 각 근거가 확보될 때까지 검토 대상으로 남긴다.
 
@@ -55,15 +55,30 @@ python -m wind_map --runtime "$review_runtime" review-worklist "$review_runtime/
 실제 운영 DB, 원본, 백업, 감사 기록과 진행 수치는 로컬 비공개 런타임에 있다. Cloud 체크아웃은 합성 자료로 개발과 검증을 시작한다. 실자료 검토는 승인된 비공개 경로로 받은 최신 일관 백업과 같은 시점의 `operator/progress.json`, `operator/review-worklist.json`, 작업 묶음 기록에서 재개한다. 실자료는 공개 저장소와 작업의 Git 체크아웃 밖에서 다룬다.
 
 1. 작업 잠금과 진행 중인 묶음을 확인한다. `operator/progress.json`의 `last_completed_batch`가 가리키는 묶음에서 `backup-after/`와 `final-operator-audit.json`을 확인하고, 같은 점검의 `operator/review-worklist.json`과 수치 및 기준 시점을 대조한다. 운영 DB가 처리 중이라면 마지막 검증 백업을 사용한다. 감사 기록에는 남은 발행 차단과 기존 승인·사업·이력의 보존 확인이 포함된다.
-2. `python -m wind_map restore-bundle "$bundle" "$private_review_runtime"`으로 아직 존재하지 않는 비공개 경로에 복원한다. 복원 명령은 파일 해시와 DB가 참조하는 원본 목록을 확인한다. 자료 전달에는 최신 일관 백업 한 벌과 같은 묶음의 검토 기록을 사용한다.
-3. 아래 두 명령으로 복원본의 상태와 새 검토 목록을 생성한다. 인계 기록과 페이지 승인·후보·미해결 행 수가 일치하는지 확인한 뒤 검토를 시작한다. 수치가 다르면 백업과 진행 기록이 같은 작업 묶음에 속하는지 먼저 확인한다.
+2. 자료 전달에는 일관 백업 한 벌과 그 백업과 일치하는 진행·감사 기록을 사용한다. 아래 `bundle`에 `backup-after/`, `received_worklist`에 함께 전달받은 `review-worklist.json`, `private_review_runtime`에 새 비공개 복원 경로를 지정한다. 복원 명령은 파일 해시와 DB가 참조하는 원본 목록을 확인한다. Windows에서 저장한 원본 경로도 Linux에서 읽을 수 있다.
+3. 복원본에서 검토 목록을 다시 만들고 인계 목록과 대조한다. 생성 시각을 제외한 페이지, 행, 반복 번호와 원본 검사 결과를 비교한다. `status`의 발행 차단도 해당 묶음의 감사 기록과 대조한다. 차이가 있으면 검토를 시작하기 전에 코드와 자료의 기준 시점 및 작업 묶음을 확인한다.
 4. 확인한 원문 이미지, 해시, 행 분류와 연결 근거를 복원본의 비공개 작업 기록에 남긴다. 보고에는 이미지 확인 범위, 전행 분류 승인 범위, 연결된 후보와 실제 허가 동일성 확인 여부, 미분류 행, 남은 발행 차단을 각각 적는다. 운영 DB에 적용할 때는 별도 검산과 감사 기록을 남긴다.
 
 운영 적용과 백업이 끝난 뒤 진행 기록의 저장에 실패할 수 있다. 이 경우 기존 작업 묶음의 적용·격리 검증 파일과 백업을 먼저 찾는다. 적용을 다시 실행하기 전에 운영 DB를 읽기 전용으로 열어 백업과 감사 로그를 대조한다. 일치하면 누락된 감사 파일과 진행 기록을 마감하고, 다르면 마지막으로 일치가 확인된 백업의 상태에서 원인을 조사한다.
 
 ~~~bash
-python -m wind_map --runtime "$private_review_runtime" status
-python -m wind_map --runtime "$private_review_runtime" review-worklist "$private_review_runtime/handoff-review-worklist.json"
+python -m wind_map restore-bundle "$bundle" "$private_review_runtime" &&
+  python -m wind_map --runtime "$private_review_runtime" status &&
+  python -m wind_map --runtime "$private_review_runtime" review-worklist "$private_review_runtime/handoff-review-worklist.json" &&
+  python - "$received_worklist" "$private_review_runtime/handoff-review-worklist.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+expected, actual = [json.loads(Path(path).read_text(encoding="utf-8-sig")) for path in sys.argv[1:]]
+for worklist in (expected, actual):
+    worklist.pop("generated_at", None)
+if expected != actual:
+    missing = object()
+    sections = sorted(key for key in expected.keys() | actual.keys() if expected.get(key, missing) != actual.get(key, missing))
+    raise SystemExit("Review worklists differ in: " + ", ".join(sections))
+print("Review worklists match.")
+PY
 ~~~
 
 `main`과 `feature/**` 푸시는 서버 배포를 시작할 수 있다. 후속 개발은 `codex/` 브랜치에서 진행한다. 운영 반영, 웹 데이터 발행, Teams 전송 및 정보공개청구 제출은 승인된 작업 범위에서만 실행한다. `run_local.py --no-push`는 데이터 수집과 로컬 쓰기를 수행한다.

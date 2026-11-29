@@ -60,7 +60,7 @@ class Store:
             raise WindError("Original asset hash mismatch")
         if not asset.exists():
             atomic_write(asset, content)
-        meta.update(id=ident, sha256=digest, asset=str(asset.relative_to(self.root)))
+        meta.update(id=ident, sha256=digest, asset=asset.relative_to(self.root).as_posix())
         with self.transaction():
             old = self.db.execute("SELECT data FROM documents WHERE id=?", (ident,)).fetchone()
             if not old:

@@ -6,6 +6,7 @@ import json
 import re
 import zipfile
 from xml.etree import ElementTree
+from .backup import asset_reference
 from .core import WindError, capacity_w, date_value
 
 VERSION = "register-tables-1"
@@ -126,7 +127,7 @@ def parse_tables(tables, text="", inherited_year=None):
 def extract_pdf(store, document_id, *, page_numbers=None):
     import pdfplumber
     doc = store.document(document_id)
-    path = store.root / doc["asset"]
+    path = store.root / asset_reference(doc)
     if hashlib.sha256(path.read_bytes()).hexdigest() != doc["sha256"]:
         raise WindError("Original hash mismatch")
     report = {"document_id": document_id, "pages": 0, "needs_review": 0}
@@ -233,7 +234,7 @@ def ocr_page(store, document_id, number, *, executable="tesseract", language="ko
     if not tool or not re.fullmatch(r"[a-zA-Z_+]+", language):
         raise WindError("Installed Tesseract and explicit OCR language data are required")
     doc = store.document(document_id)
-    source = store.root / doc["asset"]
+    source = store.root / asset_reference(doc)
     if hashlib.sha256(source.read_bytes()).hexdigest() != doc["sha256"]:
         raise WindError("Original hash mismatch")
     with pdfplumber.open(source) as pdf:

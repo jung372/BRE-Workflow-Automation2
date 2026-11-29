@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 import sqlite3
+from .backup import asset_reference
 from .core import WindError, canonical, utc_now
 from .extract import extract_pdf, hwpx_text, import_page_review
 from .queue import SearchQueue
@@ -126,7 +127,7 @@ def execute(args):
         if args.command == "extract":
             doc = store.document(args.document_id)
             if doc["format"] == "hwpx":
-                text = hwpx_text((store.root / doc["asset"]).read_bytes())
+                text = hwpx_text((store.root / asset_reference(doc)).read_bytes())
                 store.record_page(doc["id"], 1, [{"classification": "review", "text": text}], status="needs_review", metadata={"extractor_version": "hwpx-text-1"})
                 return {"status": "needs_review"}
             if doc["format"] != "pdf":

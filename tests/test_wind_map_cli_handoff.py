@@ -1,5 +1,5 @@
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -30,6 +30,13 @@ class WindMapHandoffTest(unittest.TestCase):
             self.run_cli("--runtime", runtime, "init")
             with Store(runtime) as store:
                 document_id, _ = seed(store, approved=False)
+                document = store.document(document_id)
+                digest = document["sha256"]
+                self.assertEqual(document["asset"], f"originals/{digest[:2]}/{digest}")
+                # Simulate metadata written by a pre-handoff Windows runtime.
+                document["asset"] = str(PureWindowsPath(document["asset"]))
+                store.db.execute("UPDATE documents SET data = ? WHERE id = ?",
+                                 (json.dumps(document), document_id))
 
             original = self.run_cli("--runtime", runtime, "status")
             self.assertEqual(original["counts"], {"documents": 1, "projects": 1, "permits": 1, "events": 1})
