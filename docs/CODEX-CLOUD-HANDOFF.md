@@ -2,7 +2,7 @@
 
 ## 시작 위치
 
-Codex에서 **Work in → Cloud → BRE-Workflow-Automation2**를 선택한다. 저장소 `jung372/BRE-Workflow-Automation2`의 `codex/wind-map-cloud-handoff` 브랜치에서 아래 설치와 검증을 실행한다. 설정된 기본 브랜치는 `main`이므로 새 작업의 `HEAD`를 확인한다. 환경 설정 단계에서 설치하면 이후 작업은 의존성을 다시 다운로드하지 않고 검증할 수 있다. [OpenAI Codex Cloud 환경 안내](https://learn.chatgpt.com/codex/environments/cloud-environments)
+Codex에서 **Work in → Cloud → BRE-Workflow-Automation2**를 선택한다. 저장소 `jung372/BRE-Workflow-Automation2`의 [`codex/wind-map-cloud-handoff`](https://github.com/jung372/BRE-Workflow-Automation2/tree/codex/wind-map-cloud-handoff) 브랜치에서 아래 설치와 검증을 실행한다. 저장된 환경은 `main`으로 시작하므로 새 작업의 `HEAD`를 확인한다. 반복 설치를 줄이려면 환경 설정에서 저장소와 브랜치를 확인하고 Install script에 `bash scripts/codex_cloud_setup.sh`를 지정한다. 이 명령은 인계 브랜치에서 실행한다. [OpenAI Codex Cloud 환경 안내](https://learn.chatgpt.com/docs/environments/cloud-environments)
 
 환경이 기본 브랜치로 시작한 경우, 저장소 루트의 깨끗한 체크아웃에서 인계 브랜치를 가져온다. 새 체크아웃과 기존 인계 브랜치 모두에서 같은 명령을 쓸 수 있다. 로컬 커밋과 원격 이력이 갈라져 있으면 fast-forward 단계에서 멈추고 차이를 확인한다.
 
@@ -22,9 +22,9 @@ bash scripts/codex_cloud_setup.sh
 bash scripts/codex_cloud_setup.sh --verify
 ~~~
 
-설치는 Python 3.11 이상과 venv 모듈을 사용하고, 검증에는 Node.js도 필요하다. Ubuntu 시스템 Python에 venv가 빠져 있으면 해당 Python 버전에 맞는 `python3-venv` 패키지를 설치한다. 첫 명령은 루트·뉴스·풍력대동여지도의 요구사항을 `.venv-cloud`에 설치한다. 두 번째 명령은 기존 환경의 `pip check`, CLI 진입점, 풍력 Python 회귀와 풍력·뉴스 프런트엔드 테스트를 실행한다. 테스트는 합성 DB와 저장된 fixture를 사용한다.
+설치는 Python 3.11 이상과 venv 모듈을 사용하고, 검증에는 Node.js도 필요하다. Ubuntu 시스템 Python에 venv가 빠져 있으면 해당 Python 버전에 맞는 `python3-venv` 패키지를 설치한다. 첫 명령은 루트·뉴스·풍력대동여지도의 요구사항을 `.venv-cloud`에 설치한다. 두 번째 명령은 `pip check`, CLI 진입점, 풍력 Python 회귀와 풍력·뉴스 프런트엔드 테스트를 실행한다. 풍력 회귀는 합성 운영본을 백업·복원한 다음 실제 CLI로 검토 목록과 추적 자료를 생성하고, 원본 해시·미승인 페이지·발행 차단 상태를 대조한다.
 
-2026-11-30 기준 Ubuntu 24.04 임시 작업 폴더에서 Python 3.12.3과 Node.js 24.18.0으로 의존성 설치, 풍력 Python 111개, 프런트엔드 37개, 임시 DB 초기화와 검토 목록 생성을 확인했다. 첫 Cloud 작업에서도 같은 검증 명령을 실행한다.
+2026-11-30 기준 Ubuntu 24.04 임시 작업 폴더에서 Python 3.12.3과 Node.js 24.18.0으로 의존성 설치, 풍력 Python 112개와 프런트엔드 37개를 확인했다. Windows에서도 풍력 Python 112개를 통과했다. 첫 Cloud 작업에서도 같은 검증 명령을 실행한다.
 
 저장소 전체 회귀는 `python -m unittest discover -s tests -p 'test_*.py' -v`로 실행한다. Windows 서버용 검사는 실행 호스트에 따라 결과가 달라질 수 있으므로 환경과 결과를 함께 기록한다.
 
