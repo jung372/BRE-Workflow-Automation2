@@ -30,7 +30,7 @@ bash scripts/codex_cloud_setup.sh
 node --test tests/test_wind_news_frontend.js tests/test_solar_news_frontend.js tests/test_wind_map_frontend.js
 ```
 
-Python 3.11 이상과 Node.js가 필요하다. 설치 스크립트는 기존 requirements 파일을 사용해 `.venv-cloud`에 설치하고 의존성 충돌을 검사한다. 최초 설치에는 PyPI와 `files.pythonhosted.org` 접근이 필요하다. PDF 이미지 대조에는 Poppler 등 별도의 렌더러가 필요하다.
+Python 3.11 이상과 `venv`, Git, Node.js가 필요하다. Git은 발행 경합을 모의하는 로컬 테스트에도 사용한다. 설치 스크립트는 기존 requirements 파일을 사용해 `.venv-cloud`에 설치하고 의존성 충돌을 검사한다. 최초 설치에는 PyPI와 `files.pythonhosted.org` 접근이 필요하다. PDF 페이지 이미지는 설치된 `pypdfium2` 또는 Poppler로 렌더링해 대조한다.
 
 운영 DB·원본·검토 배치·백업은 Git 저장소 밖의 비공개 런타임에 있다. 클라우드 체크아웃에는 자동으로 포함되지 않으므로 저장소만으로 실제 원문 검토를 재개할 수 없다. 사용자가 승인한 안전한 경로로 필요한 자료와 일관 백업을 제공받기 전에는 합성 fixture로 코드만 검증한다. 비공개 자료, 계정 정보, DB, 검토 기록을 공개 저장소나 테스트 fixture에 넣지 않는다.
 
