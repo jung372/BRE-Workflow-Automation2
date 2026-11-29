@@ -7,10 +7,14 @@ Codex Cloud에서 기존 `BRE-Workflow-Automation2` 환경을 선택한다. 저�
 환경이 기본 브랜치로 시작한 경우, 저장소 루트의 깨끗한 체크아웃에서 인계 브랜치를 가져온다. 새 체크아웃과 기존 인계 브랜치 모두에서 같은 명령을 쓸 수 있다. 로컬 커밋과 원격 이력이 갈라져 있으면 fast-forward 단계에서 멈추고 차이를 확인한다.
 
 ~~~bash
-git fetch origin refs/heads/codex/wind-map-cloud-handoff:refs/remotes/origin/codex/wind-map-cloud-handoff
-git switch codex/wind-map-cloud-handoff
-git merge --ff-only origin/codex/wind-map-cloud-handoff
-git rev-parse --short HEAD
+handoff_branch=codex/wind-map-cloud-handoff
+git fetch origin "refs/heads/$handoff_branch:refs/remotes/origin/$handoff_branch" && (
+  if git show-ref --verify --quiet "refs/heads/$handoff_branch"; then
+    git switch "$handoff_branch"
+  else
+    git switch --create "$handoff_branch" --no-track "origin/$handoff_branch"
+  fi && git merge --ff-only "origin/$handoff_branch" && git rev-parse --short HEAD
+)
 ~~~
 
 ```bash
