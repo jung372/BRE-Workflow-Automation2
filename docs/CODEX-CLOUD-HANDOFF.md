@@ -4,22 +4,26 @@
 
 Codex Cloud에서 기존 `BRE-Workflow-Automation2` 환경을 선택한다. 저장소 `jung372/BRE-Workflow-Automation2`의 `codex/wind-map-cloud-handoff` 브랜치에서 아래 설치와 검증을 실행한다.
 
-환경이 기본 브랜치로 시작한 경우, 저장소 루트의 깨끗한 체크아웃에서 인계 브랜치를 가져온다.
+환경이 기본 브랜치로 시작한 경우, 저장소 루트의 깨끗한 체크아웃에서 인계 브랜치를 가져온다. 새 체크아웃과 기존 인계 브랜치 모두에서 같은 명령을 쓸 수 있다. 로컬 커밋과 원격 이력이 갈라져 있으면 fast-forward 단계에서 멈추고 차이를 확인한다.
 
 ~~~bash
 git fetch origin refs/heads/codex/wind-map-cloud-handoff:refs/remotes/origin/codex/wind-map-cloud-handoff
-git switch --create codex/wind-map-cloud-handoff --no-track refs/remotes/origin/codex/wind-map-cloud-handoff
+git switch codex/wind-map-cloud-handoff
+git merge --ff-only origin/codex/wind-map-cloud-handoff
+git rev-parse --short HEAD
 ~~~
-
 
 ```bash
 bash scripts/codex_cloud_setup.sh
 source .venv-cloud/bin/activate
-python -m unittest discover -s tests -p 'test_*.py' -v
+python -m wind_map --help
+python -m unittest discover -s tests -p 'test_wind_map*.py' -v
 node --test tests/test_wind_news_frontend.js tests/test_solar_news_frontend.js tests/test_wind_map_frontend.js
 ```
 
 Python 3.11 이상, venv 모듈, Node.js가 필요하다. Ubuntu 시스템 Python에 venv가 빠져 있으면 해당 Python 버전에 맞는 `python3-venv` 패키지가 필요하다. 설치 스크립트는 저장소의 요구사항 파일을 사용한다. 테스트는 합성 DB 및 저장된 fixture를 사용한다. DB 명령을 수동으로 시험할 때도 새 임시 디렉터리를 지정한다.
+
+저장소 전체 회귀는 `python -m unittest discover -s tests -p 'test_*.py' -v`로 실행한다. Windows 서버용 검사는 실행 호스트에 따라 결과가 달라질 수 있으므로 환경과 결과를 함께 기록한다.
 
 ```bash
 review_runtime="$(mktemp -d)"
@@ -29,6 +33,8 @@ python -m wind_map --runtime "$review_runtime" status
 
 ## 이어서 개발할 범위
 
+인계 브랜치에는 개발 코드, 합성 회귀 테스트, 설치 스크립트가 있다. 대장 원본 이미지 대조를 마쳤고, 페이지 단위 승인과 사업·허가 연결은 계속 진행 중이다. 최신 묶음에서는 반복 관측 행과 페이지를 넘긴 주소 행을 원문과 대조해 기존 사업 또는 잠정 허가에 연결했다. 실제 허가증 번호가 확인된 연결과 잠정 연결은 검토 기록에서 구분한다.
+
 - `review-worklist`로 페이지별 검토, 후보 행, 반복 번호 및 발행 차단을 점검한다. `export-tracking`은 확인된 육상 사업과 유형 미확정 관측, 신청·허가·검사 근거를 런타임의 비공개 JSON과 HTML로 내보낸다.
 - 대장의 원문과 날짜 정밀도, 사업준비기간과 공사계획인가 기한을 보존한다. 사업지 주소는 적용일, 근거, 전체·일부 범위와 함께 관리한다. 지역 합계와 중복 용량 검증은 발행 전에 수행한다.
 - 발전사업허가(EBL)를 신청했거나 취득한 육상 프로젝트를 개별 추적한다. 자료 누락과 상충이 있어도 관측을 남기고, 동일 사업이나 반복 번호를 근거 없이 확정하지 않는다. 해상풍력은 검토 범위에서 제외한다.
@@ -37,7 +43,7 @@ python -m wind_map --runtime "$review_runtime" status
 
 ## 운영 자료와 배포
 
-실제 운영 DB, 원본, 백업, 감사 기록과 진행 상태는 로컬 비공개 런타임에 있다. Cloud 체크아웃은 합성 자료로 개발과 검증을 시작한다. 실자료 검토를 이어갈 때는 승인된 비공개 경로로 자료를 전달받은 뒤 진행 파일, 작업 중인 묶음, 원본 해시와 일관 백업을 먼저 확인한다. 전체 검토는 진행 중이다. 최신 검산과 다음 작업 묶음의 기준은 비공개 런타임의 `operator/progress.json`과 `operator/review-worklist.json`이다. 원본과 DB는 `restore-bundle`로 새 비공개 경로에 복원한다.
+실제 운영 DB, 원본, 백업, 감사 기록과 진행 수치는 로컬 비공개 런타임에 있다. Cloud 체크아웃은 합성 자료로 개발과 검증을 시작한다. 실자료 검토는 승인된 비공개 경로로 받은 최신 일관 백업과 같은 시점의 `operator/progress.json`, `operator/review-worklist.json`, 작업 묶음 기록에서 재개한다. 동시 작업 여부를 확인하고 원본과 DB를 `restore-bundle`로 새 비공개 경로에 복원한 뒤 해시와 무결성을 검사한다. 보고에는 대장 후보 행의 분모, 근거가 있는 연결 행, 실제 허가증 번호 확인 여부, 미연결 행과 미승인 페이지를 구분해 적는다.
 
 `main`과 `feature/**` 푸시는 서버 배포를 시작할 수 있다. 후속 개발은 `codex/` 브랜치에서 진행한다. 운영 반영, 웹 데이터 발행, Teams 전송 및 정보공개청구 제출은 승인된 작업 범위에서만 실행한다. `run_local.py --no-push`는 데이터 수집과 로컬 쓰기를 수행한다.
 
