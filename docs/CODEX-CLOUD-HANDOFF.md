@@ -4,9 +4,9 @@
 
 이 브랜치에는 풍력대동여지도의 검토 목록, 비공개 추적 내보내기, 허가 변경 이력과 기한, 지역 집계, 사업지 주소, 발행 검증, 백업 보관 도구와 합성 테스트가 있다. 개발 환경에서는 백업·복구 시나리오도 임시 디렉터리에서 검증한다.
 
-2026-11-29 21:19 KST 검산 기준으로 원본 이미지 864쪽을 대조했고, 전 행 검토를 마친 802쪽(92.8%)을 승인했다. 미승인 62쪽, 재검토 행 76건, 동일 허가 여부를 확인할 반복 번호 405그룹이 남아 있다. 검토 목록의 출처 문서 레코드 380건에서 원본 해시를 확인했다.
+2026-11-29 21:52 KST 검산 기준으로 원본 이미지 864쪽을 대조했고, 전 행 검토를 마친 811쪽(93.9%)을 승인했다. 미승인 53쪽, 재검토 행 62건, 동일 허가 여부를 확인할 반복 번호 405그룹이 남아 있다. 출처 문서 387건의 원본 해시와 SQLite 무결성을 확인했으며, 최신 검토 묶음의 일관 백업을 검증했다.
 
-최신 검토 묶음에서 3쪽을 추가 승인하고 육상 5행을 분류했으며 해상 1행을 제외했다. 신규 개별 추적 후보 1건을 등록했다. 기존 승인과 허가 이력·지역 배분을 보존했고, 6개 기준일의 이력·지역 집계, SQLite 무결성, 일관 백업을 검증했다. 사업별 근거와 판정 내역은 비공개 런타임에 있다.
+최신 묶음에서는 공식 근거 세 건을 검토해 대장 2쪽을 추가 승인했다. 기존 허가·사업과 변경 이력·지역 배분은 보존했다. 개별 사업의 근거, 행별 판정 내역과 확인 중인 자료는 비공개 런타임에 있다.
 
 다음 묶음은 비공개 검토 목록의 최신 집계에서 시작한다. 사업·허가 매칭률을 보고할 때는 매칭 대상의 범위와 분모, 근거로 연결한 건수, 미확정 건수를 함께 밝힌다. 페이지 승인율은 별도로 집계한다. 사업명·소재지·용량이 유사한 행도 원문과 변경 이력을 확인하기 전까지 독립 관측으로 보존한다.
 
@@ -16,22 +16,25 @@
 
 ## 안전한 개발 환경
 
-Codex의 **Work in → Cloud**에서 `BRE-Workflow-Automation2` 환경을 선택한다. 저장소는 `jung372/BRE-Workflow-Automation2`이고 개발 기준은 `codex/wind-map-cloud-handoff` 브랜치다. 환경 설정에서 저장소 브랜치를 선택할 수 있으면 해당 브랜치를 지정한다. `main`으로 시작한 경우 깨끗한 개발 체크아웃에서 다음 명령을 실행한다. [Codex Cloud 환경 가이드](https://learn.chatgpt.com/docs/environments/cloud-environments)
+Codex의 **Work in → Cloud**에서 `BRE-Workflow-Automation2` 환경을 선택한다. 저장소는 `jung372/BRE-Workflow-Automation2`이고 개발 기준은 `codex/wind-map-cloud-handoff` 브랜치다. 환경 설정에서 저장소 브랜치를 선택할 수 있으면 해당 브랜치를 지정한다. `main`으로 시작한 경우 깨끗한 개발 체크아웃에서 다음 명령을 실행한다. [Codex Cloud 환경 가이드](https://learn.chatgpt.com/docs/environments/cloud-environment)
 
 ```bash
 git fetch origin refs/heads/codex/wind-map-cloud-handoff:refs/remotes/origin/codex/wind-map-cloud-handoff
 git switch codex/wind-map-cloud-handoff
 git merge --ff-only origin/codex/wind-map-cloud-handoff
+git rev-parse --short HEAD
 ```
 
-저장소 루트에서 다음 명령으로 의존성을 설치하고 오프라인 검증을 실행한다.
+저장소 루트에서 다음 명령으로 의존성을 설치하고 오프라인 검증을 실행한다. 환경의 수동 설정 스크립트를 사용한다면 이 브랜치에서 `bash scripts/codex_cloud_setup.sh`를 실행하도록 지정한다. 환경이 `main`을 체크아웃하도록 설정되어 있으면 브랜치를 전환한 뒤 같은 명령을 실행한다.
 
 ```bash
 bash scripts/codex_cloud_setup.sh
 .venv-cloud/bin/python -m wind_map --help
-.venv-cloud/bin/python -m unittest discover -s tests -p 'test_*.py' -v
+.venv-cloud/bin/python -m unittest discover -s tests -p 'test_wind_map*.py' -v
 node --test tests/test_wind_news_frontend.js tests/test_solar_news_frontend.js tests/test_wind_map_frontend.js
 ```
+
+저장소 전체 오프라인 회귀는 같은 Python으로 `-p 'test_*.py'`를 실행한다. 운영 Windows 전용 검사는 Linux에서 실행할 수 있는 범위를 테스트가 판단한다.
 
 Python 3.11 이상과 `venv`, Git, Node.js가 필요하다. Git은 발행 경합을 모의하는 로컬 테스트에도 사용한다. 설치 스크립트는 기존 requirements 파일을 사용해 `.venv-cloud`에 설치하고 의존성 충돌을 검사한다. 최초 설치에는 PyPI와 `files.pythonhosted.org` 접근이 필요하다. PDF 페이지 이미지는 설치된 `pypdfium2` 또는 Poppler로 렌더링해 대조한다.
 
@@ -43,6 +46,6 @@ Python 3.11 이상과 `venv`, Git, Node.js가 필요하다. Git은 발행 경합
 
 이 저장소의 `main` 및 `feature/**` 푸시는 서버 배포 워크플로를 시작할 수 있다. 코드 리뷰는 `codex/` 브랜치에서 진행하고, 운영 반영은 별도 승인 범위를 확인한다. 원격 push, 웹 데이터 발행, Teams 전송, 정보공개청구 제출은 각각 사용자가 승인한 범위에서만 수행한다. `run_local.py --no-push`도 로컬 쓰기와 수집을 수행하므로 읽기 전용 검사로 취급하지 않는다.
 
-클라우드에서 이어갈 작업 예시:
+### 클라우드 작업 요청 예시
 
 > `jung372/BRE-Workflow-Automation2`의 `codex/wind-map-cloud-handoff`에서 시작해 주세요. `AGENTS.md`, `PROJECT_GUIDE.md`, `docs/CODEX-CLOUD-HANDOFF.md`, `wind_map/README.md`를 읽고 `bash scripts/codex_cloud_setup.sh`와 문서의 오프라인 테스트를 실행해 주세요. 육상풍력 EBL 신청·취득 사업을 추적하고 개발행위허가 신청·사용전검사 근거를 연결하는 작업을 이어가 주세요. 비공개 자료가 제공된 경우 검증된 복원본을 사용하고, 자료가 없으면 합성 데이터로 코드와 테스트를 개선해 주세요. 발전사업 매칭의 분모, 근거 확인 건수, 미확정 건수를 보고하고 발행 차단 조건을 지켜 주세요.
