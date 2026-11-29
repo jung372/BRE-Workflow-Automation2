@@ -158,8 +158,8 @@ node --test tests/test_wind_news_frontend.js tests/test_solar_news_frontend.js t
 
 백업 bundle은 SQLite backup API로 만든 DB와 그 DB가 참조하는 원본 해시를 함께 확인한다. 복원은 새 디렉터리에만 허용한다. backup 명령은 DB만 복사하므로 원본 포함 복구에는 backup-bundle을 쓴다. OCR 파생 이미지는 원본에서 재생성할 수 있다.
 
-`maintain-retention`은 비공개 런타임의 백업과 검토 사본을 정리하는 운영 명령이다. 최근 48시간의 백업과 KST 기준 최근 7개 날짜·4개 ISO 주·3개 월의 최신 복구 지점을 보존한다. 최초 백업, `.retain`으로 지정한 사본, 유일한 원본을 담은 백업도 보존한다.
+`maintain-retention`은 비공개 런타임의 백업과 검토 사본을 정리하는 운영 명령이다. 최근 48시간의 백업과 KST 기준 최근 7개 날짜·4개 ISO 주·3개 월의 최신 복구 지점을 보존한다. 최초 백업, `.retain`으로 지정한 사본, 유일한 원본을 담은 백업도 보존한다. 검토 사본의 DB는 바이트 해시가 같은 보관 백업이 있고 참조 원본을 보관본에서 복구할 수 있을 때 정리한다.
 
-운영 호스트에서 `python -m wind_map --runtime "$runtime" maintain-retention --review-work .wind-map-work`로 후보를 조회한다. `--apply` 실행은 당일 복구 지점 복원과 보관 백업의 해시 검증을 거친다. 검토 DB는 바이트가 동일한 보관본이 있을 때 정리할 수 있다. 검토 폴더의 근거 자료와 작업 로그는 보존한다. 실행 결과는 런타임 옆 `wind-map-maintenance`에 기록한다.
+운영 호스트에서 `python -m wind_map --runtime "$runtime" maintain-retention --review-work .wind-map-work`로 후보를 조회한다. `--apply` 실행은 당일 복구 지점 복원과 보관 백업의 해시 검증을 거친다. 검토 폴더의 근거 자료와 작업 로그는 보존한다. 실행 결과는 런타임 옆 `wind-map-maintenance`에 기록한다.
 
 시험은 임시 DB·합성 사업·로컬 bare Git·저장된 원본 표본으로 실행한다. 실사이트 대량 수집, 운영 발행, Teams 전송을 시험에 포함하지 않는다. 실제 확인 상태와 남은 운영 조건은 [검증 기록](../docs/VALIDATION-wind-map.md)에 기록한다.
