@@ -2,13 +2,11 @@
 
 기존 BRE 사이트의 #/wind-map 및 #/wind-map/project/{project_id}에 연결되는 육상풍력 허가·근거 조회 모듈이다. 운영 서버의 비공개 SQLite와 원본에서 정적 JSON을 생성한다. 기존 공지·뉴스·DART 상태는 공유하지 않는다.
 
-2026-11-30 운영 검산의 페이지 승인율과 남은 작업은 [개발 인수인계](../docs/CODEX-CLOUD-HANDOFF.md#현재-코드와-범위)에 정리돼 있다. 다음 검토는 비공개 런타임의 `operator/progress.json`과 `operator/review-worklist.json`에서 시작한다.
+클라우드 개발 절차는 [Codex Cloud 인계](../docs/CODEX-CLOUD-HANDOFF.md)를 참고한다.
 
 ## 설치와 실행
 
 Python 3.11 이상. 프로젝트 루트에서 별도 가상환경에 설치한다.
-
-Codex Cloud 또는 Linux의 설치·오프라인 테스트 명령은 [개발 인수인계](../docs/CODEX-CLOUD-HANDOFF.md)를 따른다.
 
 ~~~powershell
 python -m venv .venv-wind-map
@@ -19,7 +17,7 @@ python -m venv .venv-wind-map
 이후 python 명령은 활성화한 전용 가상환경 기준이다. 아래 $runtime은 실제로 선택한 **비공개 로컬 디렉터리**다. 공개 저장소·동기화 폴더를 지정하지 않는다. --runtime 생략 시 BRE_WIND_MAP_RUNTIME, 이어서 BRE_RUNTIME_DIR/wind-map을 사용한다. 아무 설정도 없으면 중단한다.
 
 ~~~powershell
-$runtime = 'D:/05 AI Study/BRE_Wind_Map_runtime'
+$runtime = 'C:/private/wind-map'
 python -m wind_map --runtime $runtime init
 python -m wind_map --runtime $runtime status
 ~~~
@@ -160,8 +158,18 @@ node --test tests/test_wind_news_frontend.js tests/test_solar_news_frontend.js t
 
 백업 bundle은 SQLite backup API로 만든 DB와 그 DB가 참조하는 원본 해시를 함께 확인한다. 복원은 새 디렉터리에만 허용한다. backup 명령은 DB만 복사하므로 원본 포함 복구에는 backup-bundle을 쓴다. OCR 파생 이미지는 원본에서 재생성할 수 있다.
 
-`maintain-retention`은 비공개 런타임의 백업과 검토 사본을 정리하는 운영 명령이다. 최근 48시간의 백업과 KST 기준 최근 7개 날짜·4개 ISO 주·3개 월의 최신 복구 지점을 보존한다. 최초 백업, `.retain`으로 지정한 사본, 유일한 원본을 담은 백업도 보존한다. 검토 사본의 DB는 바이트 해시가 같은 보관 백업이 있고 참조 원본을 보관본에서 복구할 수 있을 때 정리한다.
+`maintain-retention`은 Windows 운영 호스트에서 아래 보관 기준을 적용한다. 무인 실행을 승인받아 Windows 작업 스케줄러에 등록할 때는 작업 이름 `BRE Wind Map Retention`, 시각 04:30 KST를 사용한다.
 
-운영 호스트에서 `python -m wind_map --runtime "$runtime" maintain-retention --review-work .wind-map-work`로 후보를 조회한다. `--apply` 실행은 당일 복구 지점 복원과 보관 백업의 해시 검증을 거친다. 검토 폴더의 근거 자료와 작업 로그는 보존한다. 실행 결과는 런타임 옆 `wind-map-maintenance`에 기록한다.
+- 최근 48시간의 백업을 모두 보관한다. KST 기준으로 최근 백업이 있는 날짜 7개, ISO 주 4개, 월 3개에서 각각 가장 최근 복구 지점을 남긴다.
+- 최초 부트스트랩 백업, 다른 보관본에 없는 원본을 담은 백업, `.retain` 파일이 있는 백업이나 검토 작업을 보관한다. 보관본은 DB와 해당 시점의 원본을 함께 담은 독립 bundle이다.
+- 알려진 검토·복원 사본은 48시간 동안 유지한다. 이후 원본 해시가 검증된 보관본으로 모두 복구 가능한 경우 중복 원본을 없앤다. 검토용 DB는 동일한 SHA-256의 검증된 보관본이 있을 때만 정리한다. 운영 DB의 원본 폴더와 각 검토 폴더의 증빙·검증 결과는 그대로 사용한다.
+
+수동 점검은 다음 명령으로 한다. 계획을 확인한 뒤 `--apply`를 붙이면, 그날의 운영 복구 지점을 별도 경로에 복원하고 보관본 및 대상 해시를 확인한 뒤 만료분만 정리한다.
+
+~~~powershell
+python -B -m wind_map --runtime 'C:/private/wind-map' maintain-retention --review-work 'C:/private/wind-map-review'
+~~~
+
+결과는 런타임 옆 `wind-map-maintenance/latest.json`과 실행별 JSONL에 기록한다. 검토 사본의 `retired-snapshot.json`은 정리한 파일 목록과 DB 해시를 기록한다. 복구 지점은 `restore-bundle`로 새 경로에 복원한다. 백업은 같은 D:에 있으므로 디스크 자체의 고장에 대비하려면 별도 저장소에도 복사본이 필요하다.
 
 시험은 임시 DB·합성 사업·로컬 bare Git·저장된 원본 표본으로 실행한다. 실사이트 대량 수집, 운영 발행, Teams 전송을 시험에 포함하지 않는다. 실제 확인 상태와 남은 운영 조건은 [검증 기록](../docs/VALIDATION-wind-map.md)에 기록한다.

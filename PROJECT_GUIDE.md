@@ -19,3 +19,5 @@ python -m unittest discover -s tests -p "test_*.py" -v
 timeout·부분 실패·빈 응답을 삭제·신규로 오인하지 않게 한다.
 배포기는 실수집 smoke와 포인터 전환을 포함하므로 단위 테스트 대용으로 실행하지 않는다.
 문서만 변경할 때의 paths-ignore는 현재 CI를 확인한다. 오프라인 통과와 실수집·발행·Teams 수신 검증을 구분한다.
+
+Codex Cloud 설치와 풍력대동여지도 인계는 [Cloud 인계](docs/CODEX-CLOUD-HANDOFF.md)를 따른다.
