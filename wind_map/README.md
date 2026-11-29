@@ -2,6 +2,8 @@
 
 기존 BRE 사이트의 #/wind-map 및 #/wind-map/project/{project_id}에 연결되는 육상풍력 허가·근거 조회 모듈이다. 운영 서버의 비공개 SQLite와 원본에서 정적 JSON을 생성한다. 기존 공지·뉴스·DART 상태는 공유하지 않는다.
 
+2026-11-30 운영 검산의 페이지 승인율과 남은 작업은 [개발 인수인계](../docs/CODEX-CLOUD-HANDOFF.md#현재-코드와-범위)에 정리돼 있다. 다음 검토는 비공개 런타임의 `operator/progress.json`과 `operator/review-worklist.json`에서 시작한다.
+
 ## 설치와 실행
 
 Python 3.11 이상. 프로젝트 루트에서 별도 가상환경에 설치한다.
