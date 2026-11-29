@@ -4,7 +4,7 @@
 
 이 브랜치에는 풍력대동여지도의 검토 목록, 비공개 추적 내보내기, 허가 변경 이력과 기한, 지역 집계, 사업지 주소, 발행 검증, 백업 보관 도구와 합성 테스트가 있다. 개발 환경에서는 백업·복구 시나리오도 임시 디렉터리에서 검증한다.
 
-2026-11-29 비공개 작업 기록 기준으로 원본 864쪽을 이미지로 대조했고, 전 행 검토를 마친 703쪽(81.4%)을 승인했다. 161쪽과 재검토 행 207건이 남아 있다. 다음 묶음에서는 비공개 검토 목록의 최신 수치를 사용한다. 사업·허가 매칭률을 보고할 때는 매칭 대상과 확인된 건수를 별도로 집계한다.
+2026-11-29 KST 검토 목록 기준으로 원본 864쪽의 이미지를 대조했다. 전 행 검토를 마친 726쪽(84.0%)을 승인했으며, 138쪽과 재검토 행 175건이 남아 있다. 동일 허가인지 검토가 필요한 반복 번호는 405그룹이다. 다음 묶음은 비공개 검토 목록의 최신 집계에서 시작한다. 사업·허가 매칭률은 매칭 대상과 근거로 연결한 건수를 함께 집계한다. 페이지 승인율은 별도로 기록한다.
 
 발행 차단 4건은 미승인 페이지, 미분류 원행, 서명된 정답 표본·원행 대사 미충족, 수집 범위 미확인이다.
 
@@ -12,7 +12,7 @@
 
 ## 안전한 개발 환경
 
-Codex에서 **Cloud**와 `BRE-Workflow-Automation2` 환경을 선택한다. 연결 저장소는 `jung372/BRE-Workflow-Automation2`, 작업 기준 브랜치는 `codex/wind-map-cloud-handoff`다. 새 작업이 기본 `main`에서 시작되면 첫 지시에 인수인계 브랜치로 전환하도록 명시한다. 환경의 설치 스크립트에는 이 브랜치 기준으로 `bash scripts/codex_cloud_setup.sh`를 사용할 수 있다. [Codex Cloud 환경 가이드](https://learn.chatgpt.com/docs/environments/cloud-environments)
+Codex에서 **Cloud**와 `BRE-Workflow-Automation2` 환경을 선택한다. 연결 저장소는 `jung372/BRE-Workflow-Automation2`, 작업 기준 브랜치는 `codex/wind-map-cloud-handoff`다. 브랜치 선택기가 없으면 첫 지시에 아래 작업 예시를 붙여 넣는다. 해당 브랜치로 전환하면 `bash scripts/codex_cloud_setup.sh`를 사용할 수 있다. 의존성 설치에는 PyPI와 `files.pythonhosted.org` 접근이 필요하다. [Codex Cloud 환경 가이드](https://learn.chatgpt.com/docs/environments/cloud-environments)
 
 저장소 루트에서 다음 명령으로 의존성을 설치하고 오프라인 검증을 실행한다.
 
@@ -34,4 +34,4 @@ Python 3.11 이상과 Node.js가 필요하다. 설치 스크립트는 기존 req
 
 클라우드에서 이어갈 작업 예시:
 
-> `jung372/BRE-Workflow-Automation2`의 `codex/wind-map-cloud-handoff`에서 시작해 주세요. `AGENTS.md`, `PROJECT_GUIDE.md`, `docs/CODEX-CLOUD-HANDOFF.md`, `wind_map/README.md`를 읽고 `bash scripts/codex_cloud_setup.sh`와 문서의 오프라인 테스트를 실행해 주세요. 육상풍력 EBL 신청·취득 사업을 추적하고 개발행위허가·사용전검사 근거를 연결하는 작업을 이어가 주세요. 비공개 자료가 제공된 경우 검증된 복원본을 사용하고, 자료가 없으면 합성 데이터로 코드와 테스트를 개선해 주세요. 발행 차단 조건을 지켜 주세요.
+> `jung372/BRE-Workflow-Automation2`의 `codex/wind-map-cloud-handoff`에서 시작해 주세요. `AGENTS.md`, `PROJECT_GUIDE.md`, `docs/CODEX-CLOUD-HANDOFF.md`, `wind_map/README.md`를 읽고 `bash scripts/codex_cloud_setup.sh`와 문서의 오프라인 테스트를 실행해 주세요. 육상풍력 EBL 신청·취득 사업을 추적하고 개발행위허가 신청·사용전검사 근거를 연결하는 작업을 이어가 주세요. 비공개 자료가 제공된 경우 검증된 복원본을 사용하고, 자료가 없으면 합성 데이터로 코드와 테스트를 개선해 주세요. 발전사업 매칭의 분모, 근거 확인 건수, 미확정 건수를 보고하고 발행 차단 조건을 지켜 주세요.
