@@ -4,7 +4,7 @@
 
 이 브랜치에는 풍력대동여지도의 검토 목록, 비공개 추적 내보내기, 허가 변경 이력과 기한, 지역 집계, 사업지 주소, 발행 검증, 백업 보관 도구와 합성 테스트가 있다. 개발 환경에서는 백업·복구 시나리오도 임시 디렉터리에서 검증한다.
 
-2026-11-29 19:29 KST 검산 기준으로 원본 이미지 864쪽을 대조했고, 전 행 검토를 마친 736쪽(85.2%)을 승인했다. 128쪽과 재검토 행 159건이 남아 있다. 동일 허가 여부를 확인할 반복 번호는 405그룹이다. 최신 묶음에서 6쪽을 승인했고, 기존 승인 페이지와 사업·허가·변경 이력·지역 배분 기록 보존, SQLite 무결성, 원본 문서 323건의 해시, 일관 백업을 검증했다.
+2026-11-29 20:08 KST 검산 기준으로 원본 이미지 864쪽을 대조했고, 전 행 검토를 마친 768쪽(88.9%)을 승인했다. 미승인 96쪽, 재검토 행 119건, 동일 허가 여부를 확인할 반복 번호 405그룹이 남아 있다. 최신 묶음에서 8쪽을 승인하고 범위 분류 10행을 반영했다. 추적 후보 1건을 추가하고 기존 후보 2건의 근거를 보강했다. 기존 승인 페이지와 사업·허가·변경 이력·지역 배분 기록 보존, SQLite 무결성, 일관 백업의 원본 파일 335개를 검증했다. 작업 목록의 출처 문서 레코드는 338건이다.
 
 다음 묶음은 비공개 검토 목록의 최신 집계에서 시작한다. 사업·허가 매칭률을 보고할 때는 매칭 대상의 범위와 분모, 근거로 연결한 건수, 미확정 건수를 함께 밝힌다. 페이지 승인율은 별도로 집계한다. 사업명·소재지·용량이 유사한 행도 원문과 변경 이력을 확인하기 전까지 독립 관측으로 보존한다.
 
@@ -14,7 +14,12 @@
 
 ## 안전한 개발 환경
 
-Codex에서 **Cloud**와 `BRE-Workflow-Automation2` 환경을 선택한다. 연결 저장소는 `jung372/BRE-Workflow-Automation2`, 작업 기준 브랜치는 `codex/wind-map-cloud-handoff`다. 환경이 `main`을 열면 첫 작업 지시에 아래 예시를 붙여 넣어 작업 브랜치를 지정한다. 의존성 설치에는 PyPI와 `files.pythonhosted.org` 접근이 필요하다. [Codex Cloud 환경 가이드](https://learn.chatgpt.com/docs/environments/cloud-environments)
+Codex에서 **Cloud**와 `BRE-Workflow-Automation2` 환경을 선택한다. 연결 저장소는 `jung372/BRE-Workflow-Automation2`, 작업 기준 브랜치는 `codex/wind-map-cloud-handoff`다. 저장된 환경이 `main`을 여는 경우 새 작업의 깨끗한 체크아웃에서 아래 명령으로 인수인계 브랜치를 연다. [Codex Cloud 환경 가이드](https://learn.chatgpt.com/docs/environments/cloud-environments)
+
+```bash
+git fetch origin refs/heads/codex/wind-map-cloud-handoff:refs/remotes/origin/codex/wind-map-cloud-handoff
+git switch --create codex/wind-map-cloud-handoff --track origin/codex/wind-map-cloud-handoff
+```
 
 저장소 루트에서 다음 명령으로 의존성을 설치하고 오프라인 검증을 실행한다.
 
@@ -24,7 +29,7 @@ bash scripts/codex_cloud_setup.sh
 node --test tests/test_wind_news_frontend.js tests/test_solar_news_frontend.js tests/test_wind_map_frontend.js
 ```
 
-Python 3.11 이상과 Node.js가 필요하다. 설치 스크립트는 기존 requirements 파일을 사용해 `.venv-cloud`에 설치하고 의존성 충돌을 검사한다. PDF 이미지 대조에는 Poppler 등 별도의 렌더러가 필요하다.
+Python 3.11 이상과 Node.js가 필요하다. 설치 스크립트는 기존 requirements 파일을 사용해 `.venv-cloud`에 설치하고 의존성 충돌을 검사한다. 최초 설치에는 PyPI와 `files.pythonhosted.org` 접근이 필요하다. PDF 이미지 대조에는 Poppler 등 별도의 렌더러가 필요하다.
 
 운영 DB·원본·검토 배치·백업은 Git 저장소 밖의 비공개 런타임에 있다. 클라우드 체크아웃에는 자동으로 포함되지 않으므로 저장소만으로 실제 원문 검토를 재개할 수 없다. 사용자가 승인한 안전한 경로로 필요한 자료와 일관 백업을 제공받기 전에는 합성 fixture로 코드만 검증한다. 비공개 자료, 계정 정보, DB, 검토 기록을 공개 저장소나 테스트 fixture에 넣지 않는다.
 
