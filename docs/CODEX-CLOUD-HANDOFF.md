@@ -4,7 +4,7 @@
 
 이 브랜치에는 풍력대동여지도의 검토 목록, 비공개 추적 내보내기, 허가 변경 이력과 기한, 지역 집계, 사업지 주소, 발행 검증, 백업 보관 도구와 합성 테스트가 있다. 개발 환경에서는 백업·복구 시나리오도 임시 디렉터리에서 검증한다.
 
-2026-11-29 20:08 KST 검산 기준으로 원본 이미지 864쪽을 대조했고, 전 행 검토를 마친 768쪽(88.9%)을 승인했다. 미승인 96쪽, 재검토 행 119건, 동일 허가 여부를 확인할 반복 번호 405그룹이 남아 있다. 최신 묶음에서 8쪽을 승인하고 범위 분류 10행을 반영했다. 추적 후보 1건을 추가하고 기존 후보 2건의 근거를 보강했다. 기존 승인 페이지와 사업·허가·변경 이력·지역 배분 기록 보존, SQLite 무결성, 일관 백업의 원본 파일 335개를 검증했다. 작업 목록의 출처 문서 레코드는 338건이다.
+2026-11-29 20:48 KST 검산 기준으로 원본 이미지 864쪽을 대조했고, 전 행 검토를 마친 796쪽(92.1%)을 승인했다. 미승인 68쪽, 재검토 행 86건, 동일 허가 여부를 확인할 반복 번호 405그룹이 남아 있다. 최신 묶음에서 7쪽을 승인했고 범위 분류 7행과 연결행 분류 2행을 반영했다. 신규 추적 후보 2건을 등록하고 기존 후보 3건의 근거를 보강했다. 기존 승인 페이지와 사업·허가·변경 이력·지역 배분 기록의 보존, SQLite 무결성, 일관 백업의 원본 파일 365개를 확인했다. 작업 목록의 출처 문서 레코드는 370건이다.
 
 다음 묶음은 비공개 검토 목록의 최신 집계에서 시작한다. 사업·허가 매칭률을 보고할 때는 매칭 대상의 범위와 분모, 근거로 연결한 건수, 미확정 건수를 함께 밝힌다. 페이지 승인율은 별도로 집계한다. 사업명·소재지·용량이 유사한 행도 원문과 변경 이력을 확인하기 전까지 독립 관측으로 보존한다.
 
@@ -14,17 +14,18 @@
 
 ## 안전한 개발 환경
 
-Codex에서 **Cloud**와 `BRE-Workflow-Automation2` 환경을 선택한다. 연결 저장소는 `jung372/BRE-Workflow-Automation2`, 작업 기준 브랜치는 `codex/wind-map-cloud-handoff`다. 저장된 환경이 `main`을 여는 경우 새 작업의 깨끗한 체크아웃에서 아래 명령으로 인수인계 브랜치를 연다. [Codex Cloud 환경 가이드](https://learn.chatgpt.com/docs/environments/cloud-environments)
+Codex의 **Work in → Cloud**에서 `BRE-Workflow-Automation2` 환경을 선택한다. 저장소는 `jung372/BRE-Workflow-Automation2`이고 개발 기준은 `codex/wind-map-cloud-handoff` 브랜치다. 환경 설정에서 저장소 브랜치를 선택할 수 있으면 해당 브랜치를 지정한다. `main`으로 시작한 경우 깨끗한 개발 체크아웃에서 다음 명령을 실행한다. [Codex Cloud 환경 가이드](https://learn.chatgpt.com/docs/environments/cloud-environments)
 
 ```bash
 git fetch origin refs/heads/codex/wind-map-cloud-handoff:refs/remotes/origin/codex/wind-map-cloud-handoff
-git switch --create codex/wind-map-cloud-handoff --track origin/codex/wind-map-cloud-handoff
+git switch codex/wind-map-cloud-handoff
 ```
 
 저장소 루트에서 다음 명령으로 의존성을 설치하고 오프라인 검증을 실행한다.
 
 ```bash
 bash scripts/codex_cloud_setup.sh
+.venv-cloud/bin/python -m wind_map --help
 .venv-cloud/bin/python -m unittest discover -s tests -p 'test_*.py' -v
 node --test tests/test_wind_news_frontend.js tests/test_solar_news_frontend.js tests/test_wind_map_frontend.js
 ```
