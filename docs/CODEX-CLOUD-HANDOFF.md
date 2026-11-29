@@ -2,7 +2,7 @@
 
 ## 시작 위치
 
-Codex에서 **Work in → Cloud → BRE-Workflow-Automation2**를 선택한다. 저장소 `jung372/BRE-Workflow-Automation2`의 [`codex/wind-map-cloud-handoff`](https://github.com/jung372/BRE-Workflow-Automation2/tree/codex/wind-map-cloud-handoff) 브랜치에서 아래 설치와 검증을 실행한다. 저장 환경의 기본 체크아웃은 `main`이다. 첫 요청에 인계 브랜치를 명시하고, 아래 명령으로 최신 `HEAD`를 확인한다. 인계 브랜치로 설정한 전용 환경에서는 Install script에 `bash scripts/codex_cloud_setup.sh`를 지정할 수 있다. [OpenAI Codex Cloud 환경 안내](https://learn.chatgpt.com/docs/environments/cloud-environments)
+Codex에서 **Work in → Cloud → BRE-Workflow-Automation2**를 선택한다. 이 환경은 저장소 `jung372/BRE-Workflow-Automation2`를 `main`으로 체크아웃한다. 첫 요청에 [`codex/wind-map-cloud-handoff`](https://github.com/jung372/BRE-Workflow-Automation2/tree/codex/wind-map-cloud-handoff) 브랜치를 명시하고, 아래 명령으로 최신 `HEAD`를 확인한 뒤 설치와 검증을 실행한다. 인계 브랜치로 설정한 전용 환경에서는 Install script에 `bash scripts/codex_cloud_setup.sh`를 지정할 수 있다. [OpenAI Codex Cloud 환경 안내](https://learn.chatgpt.com/docs/environments/cloud-environments)
 
 환경이 기본 브랜치로 시작한 경우, 저장소 루트의 깨끗한 체크아웃에서 인계 브랜치를 가져온다. 새 체크아웃과 기존 인계 브랜치 모두에서 같은 명령을 쓸 수 있다. 로컬 커밋과 원격 이력이 갈라져 있으면 fast-forward 단계에서 멈추고 차이를 확인한다.
 
@@ -40,7 +40,7 @@ python -m wind_map --runtime "$review_runtime" review-worklist "$review_runtime/
 
 인계 브랜치에는 검토 목록, 비공개 사업 추적 내보내기, 기한·사업지 주소의 이력 처리, 지역·중복 용량 검증, 백업 보관, 합성 회귀 테스트가 있다. 대장 전쪽을 육안으로 확인했으며, 일부 쪽은 모든 행의 유형 또는 이어쓰기를 확정할 근거가 더 필요하다. 반복 대장번호와 사업자·부지 등 원문 근거가 일치하는 행은 사업 또는 잠정 허가에 연결했다. 연결과 법적 허가 동일성 확정은 각각 검증한다. 미승인 쪽과 미연결 행부터 재개하고, 지역 합계와 변경 이력은 실제 검토 자료가 있는 환경에서 검산한다.
 
-2026-11-30 검토에서는 최초 허가, 사업자 승계, 합병과 반납 표기를 후속 변경 및 공개 근거와 대조해 추적 연결을 보강했다. 초기 용량이 원문 안에서 충돌하는 사례는 원문 표기를 남기고 용량을 미확정으로 보류했다. 전기위원회 회의록과 대장의 사업자·부지·용량을 대조해 발전원 유형을 정정하고, 원본 이미지로 페이지 사이의 이어쓰기를 확인했다. 풍력으로 확인된 안건의 육상 여부는 부지 근거를 확인한 범위에서 반영했다. 검토본과 복원본에서 날짜별 이력과 지역 집계를 비교하고 기존 승인·사업·이력의 보존을 확인했다.
+2026-11-30 검토에서는 최초 허가, 사업자 승계, 합병과 반납 표기를 후속 변경 및 공개 근거와 대조해 추적 연결을 보강했다. 전기위원회 회의록, 대장 이미지와 해당 시기의 공적 필지 기록을 대조해 발전원과 대장에 기재된 부지 유형을 확인했다. 원문만으로 효력일이나 설비 범위를 확인하기 어려운 사례는 추적 대상으로 보존하고, 중복 용량 가능성이 있는 사례는 집계 검증 대상으로 남겼다. 검토본과 일관 백업에서 날짜별 이력과 지역 집계를 비교하고 기존 승인·사업·이력의 보존을 확인했다.
 
 다음 검토는 인계 시점의 미연결 후보와 미분류 행부터 이어간다. 특히 육상·해상 범위가 불명확한 사업, 설비와 용량이 서로 다른 출처, 이어쓰기의 발전원 표기를 원문에서 대조한다. 연결된 관측에는 임시 사업·허가 연결이 포함되므로 법적 허가 동일성, 반복 번호, 권역별 집계 및 발행 검증은 각 근거가 확보될 때까지 검토 대상으로 남긴다.
 
@@ -58,6 +58,8 @@ python -m wind_map --runtime "$review_runtime" review-worklist "$review_runtime/
 2. `python -m wind_map restore-bundle "$bundle" "$private_review_runtime"`으로 아직 존재하지 않는 비공개 경로에 복원한다. 복원 명령은 파일 해시와 DB가 참조하는 원본 목록을 확인한다. 자료 전달에는 최신 일관 백업 한 벌과 같은 묶음의 검토 기록을 사용한다.
 3. 아래 두 명령으로 복원본의 상태와 새 검토 목록을 생성한다. 인계 기록과 페이지 승인·후보·미해결 행 수가 일치하는지 확인한 뒤 검토를 시작한다. 수치가 다르면 백업과 진행 기록이 같은 작업 묶음에 속하는지 먼저 확인한다.
 4. 확인한 원문 이미지, 해시, 행 분류와 연결 근거를 복원본의 비공개 작업 기록에 남긴다. 보고에는 이미지 확인 범위, 전행 분류 승인 범위, 연결된 후보와 실제 허가 동일성 확인 여부, 미분류 행, 남은 발행 차단을 각각 적는다. 운영 DB에 적용할 때는 별도 검산과 감사 기록을 남긴다.
+
+운영 적용과 백업이 끝난 뒤 진행 기록의 저장에 실패할 수 있다. 이 경우 기존 작업 묶음의 적용·격리 검증 파일과 백업을 먼저 찾는다. 적용을 다시 실행하기 전에 운영 DB를 읽기 전용으로 열어 백업과 감사 로그를 대조한다. 일치하면 누락된 감사 파일과 진행 기록을 마감하고, 다르면 마지막으로 일치가 확인된 백업의 상태에서 원인을 조사한다.
 
 ~~~bash
 python -m wind_map --runtime "$private_review_runtime" status
