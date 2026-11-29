@@ -2,26 +2,27 @@
 
 ## 현재 코드와 범위
 
-이 브랜치는 풍력대동여지도 검토 목록, 비공개 추적 내보내기, 이력 기한·지역 집계, 사업지 주소 및 발행 검증 관련 코드와 합성 테스트를 포함한다. 전체 허가대장 검토와 검산은 아직 완료되지 않았다. 검토 결과나 운영 상태를 이 문서의 코드 작업 완료와 혼동하지 않는다.
+이 브랜치에는 풍력대동여지도의 검토 목록, 비공개 추적 내보내기, 허가 변경 이력과 기한, 지역 집계, 사업지 주소, 발행 검증, 백업 보관 도구와 합성 테스트가 있다. 개발 환경에서는 백업·복구 시나리오도 임시 디렉터리에서 검증한다.
 
-2026-11-29 비공개 검토 목록 기준으로 원본 864쪽을 이미지로 대조했고, 전 행 검토를 마친 690쪽(79.9%)을 승인했다. 174쪽과 226행의 검토가 남아 있다. 페이지 승인율과 사업·허가 매칭률은 별도 지표다. 이후 작업에서는 비공개 검토 목록을 다시 확인해 최신 수치를 사용한다.
+2026-11-29 비공개 작업 기록 기준으로 원본 864쪽을 이미지로 대조했고, 전 행 검토를 마친 703쪽(81.4%)을 승인했다. 161쪽과 재검토 행 207건이 남아 있다. 다음 묶음에서는 비공개 검토 목록의 최신 수치를 사용한다. 사업·허가 매칭률을 보고할 때는 매칭 대상과 확인된 건수를 별도로 집계한다.
+
+발행 차단 4건은 미승인 페이지, 미분류 원행, 서명된 정답 표본·원행 대사 미충족, 수집 범위 미확인이다.
 
 발전사업허가(EBL)를 시도했거나 취득한 육상풍력은 정보가 빠지거나 상충해도 개별 추적 대상으로 보존한다. 확인되지 않은 유형·사업 동일성·반복 번호는 검토 대기로 유지한다. 해상풍력은 조사 범위에서 제외한다. 환경영향평가는 신청·접수 및 협의 완료 여부만 확인하고, 정보공개포털(`open.go.kr`)과 관할 기관의 공식 자료에서 개발행위허가 신청 여부와 사용전검사 여부를 우선 확인한다.
 
 ## 안전한 개발 환경
 
-Codex에서 **Cloud**와 `BRE-Workflow-Automation2` 환경을 선택한다. 연결 저장소는 `jung372/BRE-Workflow-Automation2`, 작업 기준 브랜치는 `codex/wind-map-cloud-handoff`다. 새 작업이 기본 `main`에서 시작되면 첫 지시에 인수인계 브랜치로 전환하도록 명시한다.
+Codex에서 **Cloud**와 `BRE-Workflow-Automation2` 환경을 선택한다. 연결 저장소는 `jung372/BRE-Workflow-Automation2`, 작업 기준 브랜치는 `codex/wind-map-cloud-handoff`다. 새 작업이 기본 `main`에서 시작되면 첫 지시에 인수인계 브랜치로 전환하도록 명시한다. 환경의 설치 스크립트에는 이 브랜치 기준으로 `bash scripts/codex_cloud_setup.sh`를 사용할 수 있다. [Codex Cloud 환경 가이드](https://learn.chatgpt.com/docs/environments/cloud-environments)
 
 저장소 루트에서 다음 명령으로 의존성을 설치하고 오프라인 검증을 실행한다.
 
 ```bash
 bash scripts/codex_cloud_setup.sh
-source .venv-cloud/bin/activate
-python -m unittest discover -s tests -p 'test_*.py' -v
+.venv-cloud/bin/python -m unittest discover -s tests -p 'test_*.py' -v
 node --test tests/test_wind_news_frontend.js tests/test_solar_news_frontend.js tests/test_wind_map_frontend.js
 ```
 
-Python 3.11 이상과 Node.js가 필요하다. 설치 스크립트는 기존 requirements 파일을 사용하고 `.venv-cloud`에 설치한다. PDF 이미지 대조에는 Poppler 등 별도의 렌더러가 필요하다.
+Python 3.11 이상과 Node.js가 필요하다. 설치 스크립트는 기존 requirements 파일을 사용해 `.venv-cloud`에 설치하고 의존성 충돌을 검사한다. PDF 이미지 대조에는 Poppler 등 별도의 렌더러가 필요하다.
 
 운영 DB·원본·검토 배치·백업은 Git 저장소 밖의 비공개 런타임에 있다. 클라우드 체크아웃에는 자동으로 포함되지 않으므로 저장소만으로 실제 원문 검토를 재개할 수 없다. 사용자가 승인한 안전한 경로로 필요한 자료와 일관 백업을 제공받기 전에는 합성 fixture로 코드만 검증한다. 비공개 자료, 계정 정보, DB, 검토 기록을 공개 저장소나 테스트 fixture에 넣지 않는다.
 

@@ -75,6 +75,9 @@ def parser():
     a = commands.add_parser("backup"); a.add_argument("output")
     a = commands.add_parser("backup-bundle"); a.add_argument("output")
     a = commands.add_parser("restore-bundle"); a.add_argument("source"); a.add_argument("destination")
+    a = commands.add_parser("maintain-retention", help="Plan or apply private snapshot retention")
+    a.add_argument("--review-work", required=True, help="Local .wind-map-work directory")
+    a.add_argument("--apply", action="store_true", help="Verify a recovery point and retire eligible copies")
     a = commands.add_parser("validate-public"); a.add_argument("root"); a.add_argument("--allow-preview", action="store_true")
     a = commands.add_parser("rollback-pointer"); a.add_argument("root")
     a = commands.add_parser("verify-public-url"); a.add_argument("url"); a.add_argument("--expected-snapshot")
@@ -97,6 +100,9 @@ def execute(args):
         runtime = str(Path(base) / "wind-map") if base else None
     if not runtime:
         raise WindError("Explicit private --runtime or BRE_WIND_MAP_RUNTIME is required")
+    if args.command == "maintain-retention":
+        from .retention import maintain
+        return maintain(runtime, args.review_work, apply=args.apply)
     with Store(runtime) as store:
         queue = SearchQueue(store)
         if args.command == "init":
