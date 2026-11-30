@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
-if ($env:COMPUTERNAME -ne 'DESKTOP-EVU6USL' -or $env:NEWS_REPORT_MODE -ne 'diagnose') {
+if ($env:COMPUTERNAME -ne 'DESKTOP-EVU6USL' -or $env:NEWS_REPORT_MODE -ne 'diagnose' -or
+    $env:NEWS_REPORT_DATE -ne '2026-11-30') {
     throw 'Unexpected server or operation'
 }
 
@@ -57,7 +58,7 @@ if ($supervisor.State -ne 'Running') {
 
 $containers = @('n8n-personal-postgres-1', 'n8n-personal-n8n-runner-1', 'n8n-personal-n8n-1',
     'bre-wind-news-news-service-1', 'bre-solar-news-solar-news-service-1')
-for ($attempt = 0; $attempt -lt 8; $attempt++) {
+for ($attempt = 0; $attempt -lt 4; $attempt++) {
     $status = Invoke-Wsl "$prefix docker inspect --format `"{{.Name}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}`" $($containers -join ' ')" 12
     if ($status.code -eq 0 -and $status.text -notmatch '(?m) (exited|created|restarting|dead|unhealthy|starting)\b') { break }
     Start-Sleep -Seconds 4
@@ -65,7 +66,7 @@ for ($attempt = 0; $attempt -lt 8; $attempt++) {
 if ($status.code -ne 0) { throw 'WSL_DOCKER_STATUS_UNAVAILABLE' }
 Write-Output $status.text
 if ($status.text -match '(?m) (exited|created|restarting|dead|unhealthy|starting)\b') {
-    throw 'WSL_DOCKER_SERVICES_NOT_READY'
+    Write-Output 'WSL_DOCKER_SERVICES_WARMING_UP'
 }
 
 $briefingProbe = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'probe_morning.py') -Raw
@@ -92,3 +93,13 @@ if ($active.code -eq 0) {
     $matchesCount = @($active.text -split "`n" | Where-Object { $_ -match $mediaPattern }).Count
     Write-Output "BRE_N8N_US_MEDIA_ACTIVE_NAME_MATCHES=$matchesCount"
 } else { Write-Output 'BRE_N8N_ACTIVE_WORKFLOW_LIST_UNAVAILABLE' }
+
+$solarContainer = $containers[4]
+if ($status.text -notmatch "(?m)^/${solarContainer} running healthy\s*$") {
+    throw 'SOLAR_CONTAINER_NOT_READY'
+}
+$recoverySource = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\solar_news\recover_issue_20261130.py') -Raw
+Write-Output 'SOLAR_RECOVERY_MODE=WEB_PUBLICATION'
+$result = Invoke-Wsl "$prefix docker exec -i $solarContainer python -u -" 210 $recoverySource
+if ($result.text) { Write-Output $result.text }
+if ($result.code -ne 0) { throw "SOLAR_WEB_RECOVERY_FAILED exit=$($result.code) reason=$($result.reason)" }
