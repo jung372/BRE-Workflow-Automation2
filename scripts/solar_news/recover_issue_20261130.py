@@ -90,7 +90,7 @@ def main():
             raise RecoveryStop(f"EDITION_{issue['state']}")
         payload = {"revision": issue["revision"], "approval_hash": issue["approval_hash"]}
         for attempt in range(1, 4):
-            issue = job(session, f"publish-{attempt}", path + "/publish", payload)
+            issue = job(session, f"verify-after-pages-{attempt}", path + "/publish", payload)
             if issue["state"] == "WEB_VERIFIED":
                 print("SOLAR_WEB_VERIFIED", flush=True)
                 return
