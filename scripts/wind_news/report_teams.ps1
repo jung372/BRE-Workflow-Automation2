@@ -20,11 +20,12 @@ function Invoke-Wsl([string]$Arguments, [int]$Timeout = 25, [string]$InputText =
         $process.StandardInput.Close()
         if (!$process.WaitForExit($Timeout * 1000)) {
             $process.Kill()
-            return @{ code = -1; text = ''; ioError = $false }
+            return @{ code = -1; text = ''; ioError = $false; reason = 'TIMEOUT' }
         }
         $output = $stdout.GetAwaiter().GetResult() -replace '\x00', ''
         $errorText = $stderr.GetAwaiter().GetResult() -replace '\x00', ''
-        return @{ code = $process.ExitCode; text = $output.Trim(); ioError = (
+        $reason = [regex]::Match($errorText + $output, '(?i)Wsl(?:/[A-Za-z0-9_]+)+|0x[0-9a-f]{8}').Value
+        return @{ code = $process.ExitCode; text = $output.Trim(); reason = $reason; ioError = (
             $errorText -match 'I/O error|Input/output error|(?:getpwnam|getpwuid)\([^)]*\) failed 5'
         ) }
     } finally { $process.Dispose() }
@@ -32,40 +33,22 @@ function Invoke-Wsl([string]$Arguments, [int]$Timeout = 25, [string]$InputText =
 
 $distro = 'Ubuntu-24.04'
 $prefix = "-d $distro --exec"
-$probe = Invoke-Wsl "$prefix /usr/bin/id -u"
-Write-Output "WSL_INITIAL_CODE=$($probe.code) IO_ERROR=$($probe.ioError)"
+$volume = Get-Volume -DriveLetter C
+Write-Output ("HOST_C_FREE_GIB={0:N1}" -f ($volume.SizeRemaining / 1GB))
+$list = Invoke-Wsl '--list --verbose' 15
+$registered = $list.text -split "`n" | Where-Object { $_ -match '\bUbuntu-24\.04\s+(Running|Stopped|Installing|Uninstalling)\s+[12]\s*$' } | Select-Object -First 1
+if ($registered -match '\b(Running|Stopped|Installing|Uninstalling)\s+[12]\s*$') { Write-Output ('WSL_REGISTERED_STATE=' + $Matches[1]) }
+$probe = Invoke-Wsl "$prefix /usr/bin/id -u" 75
+Write-Output "WSL_PROBE_CODE=$($probe.code) IO_ERROR=$($probe.ioError) REASON=$($probe.reason)"
 if ($probe.code -ne 0) {
-    if (!$probe.ioError) { throw 'WSL_FAILURE_REQUIRES_SEPARATE_DIAGNOSIS' }
-    $registrations = @(Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' |
-        Get-ItemProperty | Where-Object DistributionName -eq $distro)
-    if ($registrations.Count -ne 1 -or $registrations[0].BasePath -notmatch '([A-Za-z]):\\') {
-        throw 'WSL_HOST_VOLUME_NOT_IDENTIFIED'
-    }
-    $volume = Get-Volume -DriveLetter $Matches[1]
-    Write-Output ("WSL_HOST_VOLUME letter={0} health={1} free_gib={2:N1}" -f
-        $volume.DriveLetter, $volume.HealthStatus, ($volume.SizeRemaining / 1GB))
-    $null = Get-WinEvent -ListLog System
-    $events = @(Get-WinEvent -FilterHashtable @{
-        LogName = 'System'
-        StartTime = (Get-Date).AddHours(-6)
-        Id = @(7, 11, 15, 51, 55, 57, 98, 129, 140, 153, 154, 157)
-    } -ErrorAction SilentlyContinue | Where-Object {
-        $_.ProviderName -match '^(disk|Ntfs|Microsoft-Windows-Ntfs|storahci|stornvme|StorPort|Microsoft-Windows-StorPort|volmgr)$'
-    })
-    foreach ($event in $events) {
-        Write-Output ("HOST_STORAGE_EVENT id={0} provider={1} at={2:o}" -f
-            $event.Id, $event.ProviderName, $event.TimeCreated.ToUniversalTime())
-    }
-    if ($volume.HealthStatus -ne 'Healthy' -or $volume.SizeRemaining -lt 1GB -or $events.Count) {
-        throw 'HOST_STORAGE_CHECK_BLOCKED_DISTRO_RESTART'
-    }
-    $stop = Invoke-Wsl "--terminate $distro"
-    Write-Output "WSL_TERMINATE_CODE=$($stop.code)"
-    if ($stop.code -ne 0) { throw 'WSL_DISTRO_TERMINATION_FAILED' }
-    $probe = Invoke-Wsl "$prefix /usr/bin/id -u" 40
-    Write-Output "WSL_RESTART_PROBE_CODE=$($probe.code) IO_ERROR=$($probe.ioError)"
-    if ($probe.code -ne 0) { throw 'WSL_DISTRO_STILL_UNAVAILABLE' }
+    $systemProbe = Invoke-Wsl "--system -d $distro --exec df -Pk /mnt/wslg/distro" 40
+    Write-Output "WSL_SYSTEM_PROBE_CODE=$($systemProbe.code) IO_ERROR=$($systemProbe.ioError) REASON=$($systemProbe.reason)"
+    throw 'WSL_DISTRO_STILL_UNAVAILABLE'
 }
+$disk = Invoke-Wsl "$prefix df -Pk /" 15
+$distroRoot = $disk.text -split "`n" | Where-Object { $_ -match '^\S+\s+\d+\s+\d+\s+\d+\s+\d+%\s+/\s*$' } |
+    Select-Object -First 1
+if ($distroRoot) { Write-Output ("WSL_ROOT_CAPACITY=" + (($distroRoot.Trim() -split '\s+' | Select-Object -Skip 1 -First 4) -join ' ')) }
 
 $supervisor = Get-ScheduledTask -TaskName 'Personal n8n Supervisor'
 if ($supervisor.State -ne 'Running') {
