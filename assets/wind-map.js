@@ -191,9 +191,37 @@
     })();
     return sdkPromise.catch(error => { sdkPromise = null; throw error; });
   }
+  function provinceMap(projects, filters) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 650 610');
+    svg.setAttribute('aria-label', '대한민국 시·도 지도와 조회 범위의 발전소 위치');
+    svg.classList.add('wm-province-map');
+    const background = document.createElementNS(ns, 'image');
+    background.setAttribute('href', 'assets/wind-map-korea.svg');
+    background.setAttribute('width', '650');
+    background.setAttribute('height', '610');
+    svg.append(background);
+    for (const p of projects) {
+      if (!p.coordinate) continue;
+      const { longitude, latitude } = p.coordinate;
+      if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) continue;
+      const marker = document.createElementNS(ns, 'a');
+      marker.setAttribute('href', buildHash(filters, p.project_id));
+      marker.setAttribute('aria-label', p.name);
+      const dot = document.createElementNS(ns, 'circle');
+      dot.setAttribute('cx', (longitude - 124.1) * 80 + 5);
+      dot.setAttribute('cy', (38.85 - latitude) * 95 + 12);
+      dot.setAttribute('r', '4.5');
+      const title = document.createElementNS(ns, 'title');
+      title.textContent = p.name;
+      marker.append(title, dot);
+      svg.append(marker);
+    }
+    return svg;
+  }
   async function renderMap(host, projects, filters, ticket) {
-    const fallback = el('div', null, 'wm-map-fallback');
-    fallback.append(el('strong', '지도를 준비하고 있습니다'), el('p', '지역표와 사업 목록은 지도 연결과 관계없이 조회할 수 있습니다.'));
+    const fallback = provinceMap(projects, filters);
     host.append(fallback);
     try {
       const maps = await loadSDK();
@@ -244,7 +272,7 @@
       fallback.remove();
     } catch (_) {
       if (ticket !== generation) return;
-      fallback.replaceChildren(el('strong', '지도를 연결하지 못했습니다'), el('p', '아래 지역표와 사업 검색·상세 조회는 계속 사용할 수 있습니다.'));
+      host.replaceChildren(fallback);
     }
   }
   function stat(title, value, note) {
@@ -332,6 +360,12 @@
     const title = el('h2', detail.name); title.id = 'wmDetailTitle'; title.tabIndex = -1;
     panel.append(close, el('p', detail.name_kind === 'register_name' ? '대장 표기' : '허가 사업명', 'wm-eyebrow'), title);
     if (detail.aliases?.length) panel.append(el('p', '과거명: ' + detail.aliases.map(a => a.name + (a.until ? ' (~' + a.until + ')' : '')).join(', ')));
+    if (detail.site_location) {
+      const locationSource = { environmental_assessment: '환경영향평가', electricity_business_permit: '발전사업허가', development_permit: '개발행위허가', construction_plan_approval: '공사계획인가' };
+      panel.append(el('p', '사업지: ' + detail.site_location.addresses.join(', ')),
+        el('p', (locationSource[detail.site_location.source_type] || '인허가 문서') + ' · ' + dateLabel(detail.site_location.date), 'wm-muted'));
+    }
+    if (detail.location_warning) panel.append(el('p', detail.location_warning, 'wm-muted'));
     if (!detail.coordinate) panel.append(el('p', '확인된 좌표가 없어 지도 핀을 표시하지 않습니다.', 'wm-muted'));
     if (detail.coordinate?.approximate) panel.append(el('p', '필지 대표점 · 근사 위치', 'wm-muted'));
     const sourceMap = new Map(detail.sources.map(s => [s.id, s]));
@@ -348,6 +382,7 @@
       });
       return box;
     }
+    if (detail.site_location) panel.append(evidence([detail.site_location.evidence_id]));
     detail.permits.forEach(p => {
       const section = el('section', null, 'wm-permit');
       section.append(el('h3', p.authority + ' · ' + p.number), el('strong', mw(p.capacity_w) + ' · ' + SCOPES[p.status]));
@@ -420,7 +455,9 @@
     if (!activeRoute?.projectId && route.projectId) scrollY = root.scrollY;
     activeRoute = route;
     const filters = readFilters(route.params);
-    content.replaceChildren(el('p', '검증된 자료를 불러오고 있습니다…', 'wm-loading'));
+    const baseMap = el('div', null, 'wm-map');
+    baseMap.append(provinceMap([], filters));
+    content.replaceChildren(el('h1', '풍력대동여지도'), baseMap, el('p', '공개 사업 자료를 확인하고 있습니다…', 'wm-muted'));
     try {
       if (!state || force) state = await loader.load();
       if (ticket !== generation) return;
@@ -438,9 +475,13 @@
       if (returning) requestAnimationFrame(() => root.scrollTo(0, scrollY));
     } catch (_) {
       if (ticket !== generation) return;
-      content.replaceChildren(el('h1', '풍력대동여지도'), el('p', '검증된 공개 자료를 준비하고 있습니다.', 'wm-empty'),
-        el('p', '원본 대사와 지역별 검산을 마친 자료부터 표시합니다. 자료가 없는 상태를 0 MW로 표시하지 않습니다.', 'wm-muted'));
+      content.replaceChildren(el('h1', '풍력대동여지도'), baseMap,
+        el('p', '공개 사업 자료를 불러올 수 없어 시·도 경계만 표시합니다. 사업 위치와 허가 현황은 공개 자료가 연결되면 조회할 수 있습니다.', 'wm-muted'));
       const retry = el('button', '다시 불러오기'); retry.type = 'button'; retry.onclick = () => api.activate(route, true); content.append(retry);
+      const localMap = link('운영 PC에서 비공개 지도 열기', 'http://127.0.0.1:8974/');
+      localMap.target = '_blank'; localMap.rel = 'noopener noreferrer';
+      const operator = el('p'); operator.append(localMap, ' · 지도 서버를 실행한 PC에서 이용할 수 있습니다.');
+      content.append(operator);
     }
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
