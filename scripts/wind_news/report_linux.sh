@@ -12,10 +12,10 @@ with requests.Session() as s:
     s.trust_env = False
     s.headers["Authorization"] = "Bearer " + os.environ["SOLAR_NEWS_API_TOKEN"]
     response = s.get("http://127.0.0.1:8091/v1/issues/solar-2026-12-01",
-                     params={"revision": 2}, allow_redirects=False, timeout=60)
+                     params={"revision": 3}, allow_redirects=False, timeout=60)
     assert response.status_code == 200, "ISSUE_LOOKUP_FAILED"
     issue = response.json()
-assert issue["issue_id"] == "solar-2026-12-01" and issue["revision"] == 2
+assert issue["issue_id"] == "solar-2026-12-01" and issue["revision"] == 3
 reasons = Counter(c["reason"] for c in issue["candidates"] if not c["approved"])
 policy = json.loads(Path(os.environ["SOLAR_NEWS_CONFIG"]).read_text())["policy"]
 ledger = Path(os.environ["SOLAR_NEWS_RUNTIME_DIR"]) / "codex-usage.json"
