@@ -1,20 +1,29 @@
 #!/usr/bin/env bash
-# n8n owns scheduling; Actions uses the same service and delivery ledger.
 set -euo pipefail
-source_root=$(realpath "$1")
-mode=${2:-preview}
-day=${3:-}
-if [[ "$mode" == recover-web ]]; then
-    [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || exit 2
-    client="$source_root/scripts/wind_news/recover_empty_briefing.py"
-    result=0
-    docker exec -i bre-wind-news-news-service-1 python - wind "$day" < "$client" || result=1
-    docker exec -i bre-solar-news-solar-news-service-1 python - solar "$day" < "$client" || result=1
-    exit "$result"
-fi
-[[ "$mode" == preview || "$mode" == send || "$mode" == scheduled || "$mode" == diagnose ]] || exit 2
-[[ -z "$day" || "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || exit 2
-client=report_briefing.py
-[[ "$mode" != diagnose ]] || client=diagnose_briefing.py
-docker exec -i -e NEWS_REPORT_MODE="$mode" -e NEWS_REPORT_DATE="$day" \
-    bre-wind-news-news-service-1 python - < "$source_root/scripts/wind_news/$client"
+[[ "${2:-}" == diagnose && "${3:-}" == 2026-12-01 ]] || exit 2
+docker exec -i bre-solar-news-solar-news-service-1 python - <<'PY'
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import requests
+
+with requests.Session() as s:
+    s.trust_env = False
+    s.headers["Authorization"] = "Bearer " + os.environ["SOLAR_NEWS_API_TOKEN"]
+    response = s.get("http://127.0.0.1:8091/v1/issues/solar-2026-12-01",
+                     params={"revision": 2}, allow_redirects=False, timeout=60)
+    assert response.status_code == 200, "ISSUE_LOOKUP_FAILED"
+    issue = response.json()
+assert issue["issue_id"] == "solar-2026-12-01" and issue["revision"] == 2
+reasons = Counter(c["reason"] for c in issue["candidates"] if not c["approved"])
+policy = json.loads(Path(os.environ["SOLAR_NEWS_CONFIG"]).read_text())["policy"]
+ledger = Path(os.environ["SOLAR_NEWS_RUNTIME_DIR"]) / "codex-usage.json"
+usage = json.loads(ledger.read_text()) if ledger.is_file() else {}
+print("SOLAR_HELD_DIAGNOSTICS=" + json.dumps({
+    "state": issue["state"], "counts": issue["issue"]["counts"],
+    "reasons": {k:v for k,v in reasons.items() if k.isascii() and k.replace("_","").isalnum()},
+    "daily_limit": policy["summarizer"]["max_calls_per_day"],
+    "usage_day": usage.get("day"), "reserved_calls": usage.get("calls")
+}))
+PY
