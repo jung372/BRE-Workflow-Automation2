@@ -14,6 +14,7 @@
     "fact_match_rate": 0
   },
   "max_items": 15,
+  "max_offshore_items": 5,
   "max_summary_candidates": 20,
   "summary_deadline_seconds": 900,
   "raw_text_retention_days": 30,

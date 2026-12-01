@@ -13,7 +13,8 @@ import polars as pl
 from .municipalities import headline_municipalities
 from .profiles import profile_for
 from .store import Conflict, canonical, digest, utcnow
-from .relevance import editorial_order, editorial_scope, industry_relevant
+from .relevance import (OFFSHORE_WIND_TYPES, classify_wind_type, editorial_order,
+                        editorial_priority, editorial_scope, industry_relevant, representative_order)
 from .dedup import RULE_VERSION, agreement_anchor, agreement_classification, event_anchor, group_events, same_event
 
 KST = timezone(timedelta(hours=9))
@@ -86,10 +87,11 @@ def classify(article, industry="wind"):
     if category is None:
         lead = article.get("description") or article.get("text", "")[:400]
         category = next((name for name, pattern in categories if re.search(pattern, lead, re.I)), "기타 주요 동향")
-    wind_type = "부유식 해상" if "부유식" in text else "고정식 해상" if "해상풍력" in text else "육상" if "육상풍력" in text else "공통"
     if industry == "solar":
-        wind_type = next((value for value in ("영농형", "수상형", "지붕형", "건물일체형", "지상형") if value.removesuffix("형") in text), "공통")
-    return {"contract_stage": stage, "primary_category": category, profile.type_field: wind_type, "review_required": len(matches) > 1 or category in {"사고·안전", "민원·수용성"}, "stage_conflict": len(matches) > 1}
+        project_type = next((value for value in ("영농형", "수상형", "지붕형", "건물일체형", "지상형") if value.removesuffix("형") in text), "공통")
+    else:
+        project_type = classify_wind_type(article["title"], article.get("description", ""), article.get("text", ""))
+    return {"contract_stage": stage, "primary_category": category, profile.type_field: project_type, "review_required": len(matches) > 1 or category in {"사고·안전", "민원·수용성"}, "stage_conflict": len(matches) > 1}
 
 
 def event_key(article, classification):
@@ -110,12 +112,20 @@ def automatic_allowed(policy):
     return bool(policy.get("automatic_publication") and gate.get("approved") and gate.get("private_days", 0) >= 7 and gate.get("evaluated_article_pairs", 0) >= 200 and gate.get("evaluated_events", 0) >= 50 and gate.get("verified_representatives", 0) >= 50 and gate.get("merge_precision", 0) >= .95 and gate.get("merge_recall", 0) >= .90 and gate.get("stage_merge_errors", 1) == 0 and gate.get("fact_match_rate", 0) == 1)
 
 
-def select_public_items(candidates, max_items, *, retained=()):
-    """Apply the municipality limit to the final headlines of one KST issue."""
+def select_public_items(candidates, policy, *, industry, retained=()):
+    """Apply editorial priority and daily limits to a single edition."""
+    max_items = min(15, max(0, int(policy.get("max_items", 15))))
+    max_offshore_items = min(max_items, max(0, int(policy.get("max_offshore_items", 5)))) if industry == "wind" else max_items
     selected = list(retained)
     retained_ids = {item["event_id"] for item in retained}
     municipalities = {name: item["event_id"] for item in retained for name in headline_municipalities(item["headline"])}
-    for candidate in sorted(candidates, key=lambda item: not item.get("developer_deal")):
+    offshore_count = sum(item.get("wind_type") in OFFSHORE_WIND_TYPES for item in retained)
+
+    def priority(candidate):
+        wind_type = candidate["item"].get("wind_type")
+        return (*editorial_priority(wind_type, candidate.get("developer_deal")), wind_type not in OFFSHORE_WIND_TYPES)
+
+    for candidate in sorted(candidates, key=priority, reverse=True):
         candidate.pop("publication_exclusion", None)
         if not candidate["approved"] or candidate["item"]["event_id"] in retained_ids:
             continue
@@ -129,8 +139,13 @@ def select_public_items(candidates, max_items, *, retained=()):
             }
             continue
         if len(selected) < max_items:
+            offshore = item.get("wind_type") in OFFSHORE_WIND_TYPES
+            if offshore and offshore_count >= max_offshore_items:
+                candidate["publication_exclusion"] = {"reason": "offshore_daily_limit"}
+                continue
             selected.append(item)
             municipalities.update(dict.fromkeys(names, item["event_id"]))
+            offshore_count += offshore
     return selected
 
 
@@ -371,14 +386,18 @@ class Pipeline:
         first_pass, later_pass, seen_municipalities = [], [], set()
         for pair in ordered:
             members = pair[1]
-            members.sort(key=lambda a: (not a["developer_deal"], -a["trust_score"], -len(a.get("text", "")), -len(a.get("description", "")), a["source_published_at"], a["url"]))
+            members.sort(key=representative_order)
             names = headline_municipalities(members[0]["title"])
             if not members[0]["developer_deal"] and names & seen_municipalities:
                 later_pass.append(pair)
             else:
                 first_pass.append(pair)
                 seen_municipalities.update(names)
-        for candidate_number, (event_id, members) in enumerate(first_pass + later_pass):
+        summary_order = first_pass + later_pass
+        if self.profile.industry == "wind":
+            summary_order.sort(key=lambda pair: editorial_priority(pair[1][0]["wind_type"], pair[1][0]["developer_deal"]),
+                               reverse=True)
+        for candidate_number, (event_id, members) in enumerate(summary_order):
             article = members[0]
             if candidate_number >= max_summaries or monotonic_time.monotonic() - summary_start >= summary_deadline:
                 summary = {"summary": "", "valid": False, "review_required": True, "validation_status": "SUMMARY_BUDGET_EXHAUSTED"}
@@ -391,9 +410,8 @@ class Pipeline:
             candidates.append(candidate)
             if article["developer_deal"]:
                 candidates[-1]["developer_deal"] = True
-        max_items = min(15, max(0, int(self.policy.get("max_items", 15))))
         candidates.sort(key=lambda c: (c["item"]["primary_category"], c["item"]["source_published_at"], c["item"]["source_url"]))
-        selected = select_public_items(candidates, max_items)
+        selected = select_public_items(candidates, self.policy, industry=self.profile.industry)
         if correction and empty_held_issue(previous["payload"]) and (required_failed or not selected):
             raise ValueError("EMPTY_BRIEFING_STILL_UNVERIFIED")
         deferred_count = sum(not c["approved"] and c["reason"] == "SUMMARY_BUDGET_EXHAUSTED" for c in candidates)
@@ -453,8 +471,7 @@ class Pipeline:
             self.evaluate_summary(candidate, article, self.summarizer(article, cfg), active)
         public = deepcopy(previous["payload"])
         retained = public["items"]
-        max_items = min(15, max(0, int(self.policy.get("max_items", 15))))
-        selected = select_public_items(candidates, max_items, retained=retained)
+        selected = select_public_items(candidates, self.policy, industry=self.profile.industry, retained=retained)
         if len(selected) <= len(retained):
             raise ValueError("NO_ADDITIONAL_VERIFIED_TOPICS")
         hold_count = sum(not c["approved"] and c["reason"] != "SUMMARY_BUDGET_EXHAUSTED" for c in candidates)
@@ -568,7 +585,7 @@ class Pipeline:
                 targets[0].update(approved=False, reason=clean(request["reason"]))
             else:
                 raise ValueError("invalid_review_action")
-            selected = select_public_items(candidates, min(15, max(0, int(self.policy.get("max_items", 15)))))
+            selected = select_public_items(candidates, self.policy, industry=self.profile.industry)
             public["items"] = selected
             public["counts"].update(published_topics=len(selected),
                 held=sum(not c["approved"] and c["reason"] != "SUMMARY_BUDGET_EXHAUSTED" for c in candidates),

@@ -54,6 +54,59 @@ class PipelineTests(unittest.TestCase):
         article = {'title':'풍력 발전 사업의 변화', 'text':'새로운 산업 동향을 소개한다. ' * 40 + '과거 안전사고에 대해서도 언급했다.'}
         self.assertEqual(classify(article)['primary_category'], '기타 주요 동향')
 
+    def test_wind_type_uses_the_headline_and_lead(self):
+        cases = [
+            ("태백시, 육상 풍력 발전단지 착공", "해상풍력 투자도 검토하고 있다.", "육상"),
+            ("전남 해상풍력 허가", "육상풍력 투자도 검토하고 있다.", "고정식 해상"),
+            ("동해 부유식 풍력 착공", "", "부유식 해상"),
+            ("정부, 육·해상풍력 입찰 계획 발표", "해상풍력 입찰을 확대한다.", "공통"),
+            ("정부, 재생에너지 입찰 계획 발표", "육상풍력과 해상풍력 일정을 공개했다.", "공통"),
+            ("태백 발전단지 착공", "새 onshore wind 단지가 착공했다.", "육상"),
+        ]
+        for title, text, expected in cases:
+            with self.subTest(title=title):
+                self.assertEqual(classify({"title": title, "text": text})["wind_type"], expected)
+
+    def test_onshore_article_uses_summary_budget_before_newer_offshore_deal(self):
+        self.pipeline.policy.update(max_summary_candidates=1)
+        self.pipeline.collection["sources"][0]["allow_body"] = True
+        calls = []
+        self.pipeline.summarizer = lambda article, config: (calls.append(article["title"]) or summary(article, config))
+        onshore = "태백시 육상 풍력 발전단지 착공"
+        reports = [
+            (onshore, "시가 발전단지 공사를 시작했다. 사업자는 과거 해상풍력도 건설했다.", "10:00"),
+            ("태백시 해상풍력 개발사 지분 매각", "해상풍력 개발사의 지분 매각을 결정했다.", "12:00"),
+        ]
+        self.prepare(payload=self.wind_reports(reports))
+        self.assertEqual(calls, [onshore])
+
+    def test_onshore_leads_daily_issue_and_both_offshore_types_share_limit(self):
+        self.pipeline.policy.update(automatic_publication=True, review_mode="codex_oauth")
+        self.pipeline.summarizer = lambda article, config: {**summary(article, config), "validation_status": "CODEX_VERIFIED"}
+        onshore = "태백 육상풍력 발전단지 준공"
+        shared = "정부, 육·해상풍력 경쟁입찰 계획 공개"
+        offshore_titles = [
+            "동해 부유식 풍력 착공", "태안 해상풍력 발전단지 사고", "서해 해상풍력 PF 체결",
+            "영광 해상풍력 발전사업 허가", "신안 안좌 해상풍력 사업 상업운전", "고흥 해상풍력 계통 접속 전력망 개통",
+            "군산 해상풍력 터빈 공급계약",
+        ]
+        reports = [(title, title, "11:00") for title in [*offshore_titles, onshore, shared]]
+        record = self.prepare(payload=self.wind_reports(reports))
+        for result in (record, self.approve(record)):
+            items = result["payload"]["items"]
+            self.assertEqual([item["headline"] for item in items[:2]], [onshore, shared])
+            self.assertEqual(len(items), 7)
+            self.assertIn("부유식 해상", {item["wind_type"] for item in items})
+            self.assertEqual(sum(c.get("publication_exclusion", {}).get("reason") == "offshore_daily_limit"
+                                 for c in result["candidates"]), 2)
+
+    def wind_reports(self, reports):
+        return {"articles": [dict(source_id="fixture", title=title, description="", text=body,
+                                  url=f"https://example.kr/priority/{index}",
+                                  source_published_at=f"2026-09-29T{clock}:00+09:00")
+                             for index, (title, body, clock) in enumerate(reports)],
+                "source_results": [{"source_id": "fixture", "status": "success", "count": len(reports)}]}
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.store = Store(Path(self.temp.name) / "news.duckdb")

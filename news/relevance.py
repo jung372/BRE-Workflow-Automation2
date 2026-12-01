@@ -46,11 +46,42 @@ _RND = re.compile(
 )
 _COMMERCIAL = re.compile(r"착공|준공|상업\s*(?:운전|가동)|인허가|입찰|수주|"
                          r"양산|공급\s*계약|금융\s*종결|정책\s*(?:발표|개편)")
+_ONSHORE_WIND = re.compile(r"육상\s*풍력|\b(?:onshore|land[- ]based)\s+wind\b", re.I)
+_OFFSHORE_WIND = re.compile(r"해상\s*(?:풍력|변전소)|모노파일|\boffshore\s+wind\b", re.I)
+_FLOATING_WIND = re.compile(r"부유식\s*(?:해상\s*)?풍력|\bfloating\s+(?:offshore\s+)?wind\b", re.I)
+_COMBINED_WIND = re.compile(r"(?:육(?:상)?\s*(?:[·ㆍ・/,&]|및|과|와)\s*해상|"
+                            r"해상\s*(?:[·ㆍ・/,&]|및|과|와)\s*육상)\s*풍력")
+OFFSHORE_WIND_TYPES = ("고정식 해상", "부유식 해상")
 
 
 def article_lead(description="", text=""):
     value = (description or text)[:450]
     return re.split(r"(?<=[다요])\.\s+|[!?]\s+", value, maxsplit=1)[0]
+
+
+def classify_wind_type(title, description="", text=""):
+    for section in (title, article_lead(description), article_lead(text=text)):
+        section = unicodedata.normalize("NFKC", section)
+        onshore = _ONSHORE_WIND.search(section)
+        floating = _FLOATING_WIND.search(section)
+        offshore = floating or _OFFSHORE_WIND.search(section)
+        if _COMBINED_WIND.search(section) or (onshore and offshore):
+            return "공통"
+        if onshore:
+            return "육상"
+        if offshore:
+            return "부유식 해상" if floating else "고정식 해상"
+    return "공통"
+
+
+def editorial_priority(wind_type, is_developer_deal):
+    return wind_type == "육상", bool(is_developer_deal)
+
+
+def representative_order(article):
+    return (not article.get("developer_deal"), -article.get("trust_score", 0),
+            -len(article.get("text", "")), -len(article.get("description", "")),
+            article["source_published_at"], article["url"])
 
 
 def developer_deal(title, lead="", industry="wind"):
@@ -97,7 +128,8 @@ def industry_relevant(title, text="", industry="wind"):
         return bool(re.search(r"태양광|photovoltaic|solar\s*(?:power|panel|cell|farm|module)", value, re.I)
                     or (re.search(r"폴리실리콘|웨이퍼|인버터|페로브스카이트|탠덤\s*셀", value)
                         and re.search(r"발전|모듈|전지|재생에너지", value)))
-    if re.search(r"풍력|풍황|모노파일|해상\s*변전소|wind\s*(power|farm|turbine)|offshore wind", value, re.I):
+    if re.search(r"풍력|풍황|wind\s*(power|farm|turbine)", value, re.I) or any(
+            pattern.search(value) for pattern in (_ONSHORE_WIND, _OFFSHORE_WIND, _FLOATING_WIND)):
         return True
     # Supply-chain news need not literally contain the word 'wind'. A company
     # name alone is insufficient (for example, its unrelated stock-price news).
@@ -116,21 +148,23 @@ def editorial_order(groups, industry="wind"):
     def grams(title):
         value = re.sub(r"[^가-힣a-z0-9]", "", title.lower())
         return {value[i:i+3] for i in range(max(0, len(value)-2))}
-    title_grams = {key: grams(members[0]['title']) for key,members in remaining}
+    representatives = {key: min(members, key=representative_order) if industry == "wind" else members[0]
+                       for key, members in remaining}
+    title_grams = {key: grams(article["title"]) for key, article in representatives.items()}
     # The summarizer accepts at most 30 candidates. Avoid cubic diversity work
     # over thousands of archived candidates that will not enter this issue.
     while remaining and len(selected) < 30:
         def score(pair):
-            article = pair[1][0]
+            article = representatives[pair[0]]
             title = title_grams[pair[0]]
             similarity = max((len(title & other) / max(1, min(len(title), len(other))) for other in titles), default=0)
             priority = 4 * industry_relevant(article["title"], industry=industry) - 5 * similarity
             priority -= min(3, used.get(article["source_name"], 0)) * .6
-            return (any(member.get("developer_deal") for member in pair[1]), priority,
+            return (*editorial_priority(article.get("wind_type"), any(member.get("developer_deal") for member in pair[1])), priority,
                     article["source_published_at"], article["url"])
         pair = max(remaining, key=score)
         remaining.remove(pair); selected.append(pair)
-        article = pair[1][0]
+        article = representatives[pair[0]]
         titles.append(title_grams[pair[0]])
         used[article["source_name"]] = used.get(article["source_name"], 0) + 1
     return selected + remaining

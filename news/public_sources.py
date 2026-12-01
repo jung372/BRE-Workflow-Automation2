@@ -245,7 +245,8 @@ class PublicCollector:
                 from .search_sources import SearchCollector
                 sector = "태양광" if source["industry"] == "solar" else "풍력"
                 deal_queries = (f"{sector} 개발사 매각", f"{sector} 개발권 인수")
-                queries = list(dict.fromkeys((*deal_queries, *self.config.get("queries", []))))
+                onshore_queries = ("육상풍력", "육상풍력 인허가", "육상풍력 입찰", "육상풍력 착공") if source["industry"] == "wind" else ()
+                queries = list(dict.fromkeys((*onshore_queries, *deal_queries, *self.config.get("queries", []))))
                 searched = SearchCollector({**self.config, "queries": queries}, self.transport, self.clock, self.sleep)
                 searched.resolve = self.resolve
                 batch = searched.collect_source(source, start, end)

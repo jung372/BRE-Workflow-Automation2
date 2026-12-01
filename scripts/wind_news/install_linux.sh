@@ -65,6 +65,8 @@ for attempt in $(seq 1 30); do
     sleep 2
 done
 [[ "$health" == healthy ]] || { echo 'NEWS_HEALTH_FAILED'; exit 1; }
+[[ "$(docker inspect --format '{{.Config.Image}}' "$cid")" == "bre-wind-news:$release_sha" ]]
+docker exec -i "$cid" python - < "$source_root/scripts/wind_news/probe_editorial.py"
 ln -sfn "$release" "$root/current"
 printf 'NEWS_SERVICE_READY release=%s\n' "$release_sha"
 docker exec -i "$cid" python - wind < "$source_root/scripts/wind_news/probe_morning.py"

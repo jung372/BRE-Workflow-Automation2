@@ -67,15 +67,17 @@ class IndustrySearchTests(unittest.TestCase):
         self.assertIn('%EB%AA%A8%EB%85%B8',transport.calls[1][0])
         self.assertEqual(transport.calls[2][0],NEXT)
 
-    def test_production_public_search_adds_industry_deal_queries_to_existing_config(self):
+    def test_production_public_search_prioritizes_onshore_and_industry_deal_queries(self):
         for industry, sector in (("wind", "풍력"), ("solar", "태양광")):
             with self.subTest(industry=industry), patch("news.search_sources.SearchCollector") as search:
                 search.return_value.collect_source.return_value = {"articles": [], "source_results": []}
-                config = {"industry": industry, "queries": ["기존 검색어"], "sources": [SOURCE]}
+                existing = ["기존 검색어", "육상풍력"] if industry == "wind" else ["기존 검색어"]
+                config = {"industry": industry, "queries": existing.copy(), "sources": [SOURCE]}
                 PublicCollector(config, transport=object()).collect()
                 queries = search.call_args.args[0]["queries"]
-                self.assertEqual(queries, [f"{sector} 개발사 매각", f"{sector} 개발권 인수", "기존 검색어"])
-                self.assertEqual(config["queries"], ["기존 검색어"])
+                onshore = ["육상풍력", "육상풍력 인허가", "육상풍력 입찰", "육상풍력 착공"] if industry == "wind" else []
+                self.assertEqual(queries, [*onshore, f"{sector} 개발사 매각", f"{sector} 개발권 인수", "기존 검색어"])
+                self.assertEqual(config["queries"], existing)
 
     def test_industry_scope_without_wind_word_and_company_false_positive(self):
         self.assertTrue(industry_relevant('모노파일 수주'))
