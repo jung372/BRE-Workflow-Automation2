@@ -12,7 +12,7 @@ import polars as pl
 from .municipalities import headline_municipalities
 from .profiles import profile_for
 from .store import Conflict, canonical, digest, utcnow
-from .relevance import industry_relevant, editorial_order
+from .relevance import editorial_order, editorial_scope, industry_relevant
 from .dedup import RULE_VERSION, agreement_anchor, agreement_classification, event_anchor, group_events, same_event
 
 KST = timezone(timedelta(hours=9))
@@ -26,6 +26,10 @@ def instant(value):
     if parsed.tzinfo is None:
         raise ValueError("timezone_required")
     return parsed.astimezone(timezone.utc)
+
+
+def empty_held_issue(payload):
+    return not payload["items"] and payload["counts"].get("held", 0) > 0
 
 
 def window(issue_date, cutoff=None):
@@ -106,7 +110,7 @@ def automatic_allowed(policy):
 def select_public_items(candidates, max_items):
     """Apply the municipality limit to the final headlines of one KST issue."""
     selected, municipalities = [], {}
-    for candidate in candidates:
+    for candidate in sorted(candidates, key=lambda item: not item.get("developer_deal")):
         candidate.pop("publication_exclusion", None)
         if not candidate["approved"]:
             continue
@@ -329,6 +333,11 @@ class Pipeline:
             if (not end.astimezone(timezone.utc) - timedelta(hours=72) <= published < end.astimezone(timezone.utc)
                     or article["article_id"] in prior_articles or article_url_key(urlsplit(article["url"])) in prior_urls):
                 continue
+            scope = editorial_scope(article["title"], article.get("description", ""),
+                                    article.get("text", ""), self.profile.industry)
+            if scope in {"foreign_market", "technology_rnd"}:
+                continue
+            article["developer_deal"] = scope == "developer_deal"
             eligible += 1
             classification = classify(article, self.profile.industry)
             key = event_key(article, classification)
@@ -353,9 +362,9 @@ class Pipeline:
         first_pass, later_pass, seen_municipalities = [], [], set()
         for pair in ordered:
             members = pair[1]
-            members.sort(key=lambda a: (-a["trust_score"], -len(a.get("text", "")), -len(a.get("description", "")), a["source_published_at"], a["url"]))
+            members.sort(key=lambda a: (not a["developer_deal"], -a["trust_score"], -len(a.get("text", "")), -len(a.get("description", "")), a["source_published_at"], a["url"]))
             names = headline_municipalities(members[0]["title"])
-            if names & seen_municipalities:
+            if not members[0]["developer_deal"] and names & seen_municipalities:
                 later_pass.append(pair)
             else:
                 first_pass.append(pair)
@@ -386,9 +395,13 @@ class Pipeline:
                 diagnostic = "SUMMARY_VALIDATION_FAILED"
             reason = diagnostic if not validated or (self.policy.get("review_mode") == "codex_oauth" and not oauth_reviewed) else "SOURCE_RIGHTS_UNREVIEWED" if held else "editorial_review" if sensitive else "draft_mode"
             candidates.append({"item": item, "member_article_ids": [a["article_id"] for a in members], "evidence_hash": article["content_hash"], "review_required": sensitive, "held": held, "approved": automatic_allowed(self.policy) and not sensitive and not held, "reason": reason})
+            if article["developer_deal"]:
+                candidates[-1]["developer_deal"] = True
         max_items = min(15, max(0, int(self.policy.get("max_items", 15))))
         candidates.sort(key=lambda c: (c["item"]["primary_category"], c["item"]["source_published_at"], c["item"]["source_url"]))
         selected = select_public_items(candidates, max_items)
+        if correction and empty_held_issue(previous["payload"]) and (required_failed or not selected):
+            raise ValueError("EMPTY_BRIEFING_STILL_UNVERIFIED")
         deferred_count = sum(not c["approved"] and c["reason"] == "SUMMARY_BUDGET_EXHAUSTED" for c in candidates)
         held_count = sum(not c["approved"] and c["reason"] != "SUMMARY_BUDGET_EXHAUSTED" for c in candidates)
         public = {"schema_version": 1, "issue_id": issue_id, "issue_date": day, "revision": revision, "timezone": "Asia/Seoul", "window_start": start.isoformat(), "window_end": end.isoformat(), "published_at": None, "content_status": "partial" if coverage["partial"] or held_count else "normal" if selected else "no_news", "coverage": coverage, "counts": {"fetched": len(articles), "eligible_articles": eligible, "merged_duplicates": sum(len(m) - 1 for m in groups.values()), "published_topics": len(selected), "held": held_count}, "headline_summary": [item["headline"] for item in selected[:3]], "items": selected}

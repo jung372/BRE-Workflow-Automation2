@@ -1,4 +1,5 @@
 import copy
+from contextlib import closing
 import importlib.util
 import json
 from pathlib import Path
@@ -98,6 +99,45 @@ class PipelineTests(unittest.TestCase):
         self.pipeline.summarizer = lambda *args: self.fail("Unverified article reached LLM")
         record = self.pipeline.prepare({"issue_date": "2026-09-30", "batch_ids": ["legacy"]})
         self.assertEqual(record["candidates"], [])
+
+    def test_scope_excludes_overseas_markets_and_rnd_prioritizes_developer_sales(self):
+        for industry, sector in (("wind", "풍력"), ("solar", "태양광")):
+            with (self.subTest(industry=industry), tempfile.TemporaryDirectory() as directory,
+                  closing(Store(Path(directory) / "news.duckdb")) as store):
+                collection = copy.deepcopy(COLLECTION)
+                collection["sources"][0]["allow_body"] = True
+                policy = {**POLICY, "industry": industry, "automatic_publication": True,
+                          "review_mode": "codex_oauth", "max_summary_candidates": 2, "max_items": 1}
+                calls = []
+
+                def verified(article, config):
+                    calls.append(article["title"])
+                    return {**summary(article, config), "validation_status": "CODEX_VERIFIED"}
+
+                pipeline = Pipeline(store, collection, policy, verified)
+                sale = f"영국 {sector} 개발사 지분 매각 계약 체결"
+                local = f"울산시 {sector} 발전소 준공"
+                stories = [
+                    (f"미국 {sector} 시장 올해 성장 전망", f"미국의 {sector} 신규 설비가 늘었다."),
+                    (f"글로벌 {sector} 시장 동향과 개발사 M&A 전망", f"해외 {sector} 업계의 동향을 정리했다."),
+                    (f"국내 {sector} 기업의 미국 시장 진출", "미국에 발전소를 건설한다."),
+                    (f"국내 {sector} 핵심기술 연구개발 착수", f"{sector} 실증 시험을 한다."),
+                    (f"국내 {sector} 개발사, 신기술 특허 인수", "연구개발에 사용할 특허를 인수했다."),
+                    (f"{sector} 산업의 새 움직임", "덴마크 시장의 신규 발전 프로젝트가 늘었다."),
+                    (local, "국내 발전소가 상업운전을 시작했다. 앞서 독일 연구진과 기술 개발도 진행했다."),
+                    (sale, f"영국 {sector} 디벨로퍼의 경영권을 매각하는 계약을 체결했다."),
+                ]
+                sample = self.fixture["articles"][0]
+                payload = {**self.fixture, "articles": [
+                    dict(sample, url=f"https://example.kr/scope/{index}", title=title, description="", text=body,
+                         companies=[], region=None, project_name=None, event_date=None)
+                    for index, (title, body) in enumerate(stories)
+                ]}
+                self.assertEqual(pipeline.ingest(payload, "scope-batch")["ingested"], len(stories))
+                record = pipeline.prepare({"issue_date": "2026-09-30", "batch_ids": ["scope-batch"]})
+                self.assertEqual(calls, [sale, local])
+                self.assertEqual(record["payload"]["counts"]["eligible_articles"], 2)
+                self.assertEqual([item["headline"] for item in record["payload"]["items"]], [sale])
 
     def test_mou_epc_and_finance_stages_never_merge(self):
         result = self.prepare()

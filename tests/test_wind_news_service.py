@@ -377,6 +377,39 @@ class ServiceTests(unittest.TestCase):
             self.assertEqual(send.call_args.args[0]["content_status"], "no_news")
             self.assertEqual(send.call_count, 1)
 
+    def test_empty_held_edition_can_be_corrected_on_web_after_teams_accepts(self):
+        self.config["policy"].update(automatic_publication=True, review_mode="codex_oauth")
+        self.pipeline.ingest(self.fixture, "fixture-batch")
+        self.pipeline.summarizer = lambda article, config: {
+            "valid": False, "fallback_reason": "CODEX_UNAVAILABLE",
+        }
+        correction = {"issue_date": "2026-09-30", "batch_ids": ["fixture-batch"]}
+        original = self.publish(self.pipeline.prepare(correction))
+        self.assertGreater(original["issue"]["counts"]["held"], 0)
+        self.assertEqual(original["issue"]["items"], [])
+        correction["correction_reason"] = "원래 수집분 재검증"
+        with self.assertRaisesRegex(ValueError, "EMPTY_BRIEFING_STILL_UNVERIFIED"):
+            self.pipeline.prepare(correction)
+        self.assertEqual(self.store.issue(original["issue_id"])["revision"], 1)
+
+        self.pipeline.summarizer = lambda article, config: {
+            "valid": True, "summary": article["title"], "review_required": False,
+            "validation_status": "CODEX_VERIFIED",
+        }
+        with patch.dict(os.environ, {"WIND_NEWS_TEAMS_WEBHOOK_URL": "https://fixture.logic.azure.com/example"}), \
+                patch("news.delivery.send_card", return_value={"status": "ACCEPTED"}) as send:
+            self.morning()
+            self.runner.run_once()
+            revised = self.pipeline.prepare(correction)
+            self.assertEqual(revised["revision"], 2)
+            self.assertTrue(self.publish(revised)["issue"]["items"])
+            self.morning(0, 25, 30)
+            self.runner.run_once()
+            self.assertEqual(send.call_count, 1)
+            self.assertEqual(self.store.daily_delivery("2026-09-30")["revision"], 1)
+            with self.assertRaisesRegex(Conflict, "daily_briefing_already_finished"):
+                self.publish(self.pipeline.prepare(correction))
+
     def test_unknown_preserves_diagnostics_and_never_resends_after_restart(self):
         self.publish(self.ready())
         with patch.dict(os.environ, {"WIND_NEWS_TEAMS_WEBHOOK_URL": "https://fixture.logic.azure.com/example"}), patch("news.delivery.send_card", return_value={"status": "UNKNOWN", "error_code": "teams_ambiguous_response", "http_status": 502, "response_class": "receiver_server_error"}) as send:

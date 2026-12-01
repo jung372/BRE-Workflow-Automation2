@@ -4,6 +4,14 @@ set -euo pipefail
 source_root=$(realpath "$1")
 mode=${2:-preview}
 day=${3:-}
+if [[ "$mode" == recover-web ]]; then
+    [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || exit 2
+    client="$source_root/scripts/wind_news/recover_empty_briefing.py"
+    result=0
+    docker exec -i bre-wind-news-news-service-1 python - wind "$day" < "$client" || result=1
+    docker exec -i bre-solar-news-solar-news-service-1 python - solar "$day" < "$client" || result=1
+    exit "$result"
+fi
 [[ "$mode" == preview || "$mode" == send || "$mode" == scheduled || "$mode" == diagnose ]] || exit 2
 [[ -z "$day" || "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || exit 2
 client=report_briefing.py

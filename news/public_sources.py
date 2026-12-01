@@ -243,7 +243,10 @@ class PublicCollector:
                 continue
             if source.get("discovery") == "naver_news_search":
                 from .search_sources import SearchCollector
-                searched = SearchCollector(self.config, self.transport, self.clock, self.sleep)
+                sector = "태양광" if source["industry"] == "solar" else "풍력"
+                deal_queries = (f"{sector} 개발사 매각", f"{sector} 개발권 인수")
+                queries = list(dict.fromkeys((*deal_queries, *self.config.get("queries", []))))
+                searched = SearchCollector({**self.config, "queries": queries}, self.transport, self.clock, self.sleep)
                 searched.resolve = self.resolve
                 batch = searched.collect_source(source, start, end)
                 articles.extend(batch["articles"]); results.extend(batch["source_results"])

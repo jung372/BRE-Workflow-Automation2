@@ -12,7 +12,7 @@ import time
 from flask import Flask, jsonify, render_template, request
 
 from .profiles import profile_for, bind_config
-from .pipeline import KST, SUCCESS, Pipeline, approval_digest, window
+from .pipeline import KST, SUCCESS, Pipeline, approval_digest, empty_held_issue, window
 from .schedule import FIRST_SEND, MAINTENANCE_PAUSE, MORNING_START, PURGE_LAST_START, SEND_DEADLINE, scheduled_job, slot
 from .store import Conflict, Store, canonical, utcnow
 
@@ -187,7 +187,15 @@ class JobRunner:
         if record["state"] == "WEB_VERIFIED":
             return present_issue(record)
         if self.briefing_stopped(record["issue_date"]):
-            raise Conflict("daily_briefing_already_finished")
+            previous = self.store.verified_issue(issue_id)
+            # Allow a web correction of an empty, held edition using its frozen
+            # collection. Delivery still uses the terminal daily ledger.
+            if not (previous and previous["revision"] + 1 == revision
+                    and empty_held_issue(previous["payload"])
+                    and record["payload"].get("correction_reason")
+                    and record["payload"]["items"]
+                    and record["batch_ids"] == previous["batch_ids"]):
+                raise Conflict("daily_briefing_already_finished")
         if record["state"] not in {"READY", "COMMITTED"}:
             raise Conflict("issue_not_ready")
         if not self.config["policy"].get("publisher", {}).get("enabled"):

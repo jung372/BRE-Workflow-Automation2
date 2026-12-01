@@ -1,10 +1,11 @@
 import json
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 
-from news.public_sources import SourceError, parse_article
+from news.public_sources import PublicCollector, SourceError, parse_article
 from news.search_sources import SearchCollector, publisher_url, search_page
-from news.relevance import industry_relevant, editorial_order
+from news.relevance import editorial_order, editorial_scope, industry_relevant
 from tests.test_wind_news_public_sources import Response, Transport
 
 SOURCE = {"source_id":"search", "name":"검색", "discovery":"naver_news_search"}
@@ -66,11 +67,27 @@ class IndustrySearchTests(unittest.TestCase):
         self.assertIn('%EB%AA%A8%EB%85%B8',transport.calls[1][0])
         self.assertEqual(transport.calls[2][0],NEXT)
 
+    def test_production_public_search_adds_industry_deal_queries_to_existing_config(self):
+        for industry, sector in (("wind", "풍력"), ("solar", "태양광")):
+            with self.subTest(industry=industry), patch("news.search_sources.SearchCollector") as search:
+                search.return_value.collect_source.return_value = {"articles": [], "source_results": []}
+                config = {"industry": industry, "queries": ["기존 검색어"], "sources": [SOURCE]}
+                PublicCollector(config, transport=object()).collect()
+                queries = search.call_args.args[0]["queries"]
+                self.assertEqual(queries, [f"{sector} 개발사 매각", f"{sector} 개발권 인수", "기존 검색어"])
+                self.assertEqual(config["queries"], ["기존 검색어"])
+
     def test_industry_scope_without_wind_word_and_company_false_positive(self):
         self.assertTrue(industry_relevant('모노파일 수주'))
         self.assertTrue(industry_relevant('해저케이블 공장 증설','해상 에너지 사업에 납품한다'))
         self.assertFalse(industry_relevant('GS엔텍 임원 인사','기업 소식'))
         self.assertFalse(industry_relevant('가스터빈','화력 발전소 준공'))
+
+    def test_domestic_project_and_source_name_are_not_foreign_market_signals(self):
+        self.assertEqual(editorial_scope("태안해상풍력 착공 준비", "독일 기업이 시공 파트너다."), "eligible")
+        self.assertEqual(editorial_scope("동서발전, 태양광 설비 지원 - 글로벌이코노믹", industry="solar"), "eligible")
+        self.assertEqual(editorial_scope("글로벌 수준 보험조건 확보한 해상풍력 터빈"), "eligible")
+        self.assertEqual(editorial_scope("美 태양광 경쟁입찰 개편", industry="solar"), "foreign_market")
 
     def test_summary_budget_prioritizes_industry_and_multiple_publishers(self):
         def article(title,name,url): return {'title':title,'source_name':name,'url':url,'source_published_at':'2026-09-30T00:00:00Z'}
