@@ -12,7 +12,7 @@ import time
 from flask import Flask, jsonify, render_template, request
 
 from .profiles import profile_for, bind_config
-from .pipeline import KST, SUCCESS, Pipeline, approval_digest, empty_held_issue, window
+from .pipeline import DAILY_CALL_LIMIT, KST, RETRY_HELD_REASON, SUCCESS, Pipeline, approval_digest, empty_held_issue, window
 from .schedule import FIRST_SEND, MAINTENANCE_PAUSE, MORNING_START, PURGE_LAST_START, SEND_DEADLINE, scheduled_job, slot
 from .store import Conflict, Store, canonical, utcnow
 
@@ -125,7 +125,8 @@ class JobRunner:
         if operation == "collect":
             return self.collect(job['job_id'])
         if operation == "prepare":
-            if self.briefing_stopped(payload["issue_date"]) and not payload.get("correction_reason"):
+            if (self.briefing_stopped(payload["issue_date"]) and not payload.get("correction_reason")
+                    and payload.get("retry_daily_call_limit") is not True):
                 return present_issue(self.store.verified_issue(self.profile.industry + "-" + payload["issue_date"]))
             now = self.clock().astimezone(KST)
             schedule = scheduled_job(operation, job['idempotency_key'], payload, now)
@@ -188,12 +189,20 @@ class JobRunner:
             return present_issue(record)
         if self.briefing_stopped(record["issue_date"]):
             previous = self.store.verified_issue(issue_id)
-            # Allow a web correction of an empty, held edition using its frozen
-            # collection. Delivery still uses the terminal daily ledger.
+            current_items = record["payload"]["items"]
+            prior_items = previous["payload"]["items"] if previous else []
+            quota_events = {c["item"]["event_id"] for c in previous["candidates"]
+                            if c["held"] and not c["approved"] and c["reason"] == DAILY_CALL_LIMIT} if previous else set()
+            quota_addendum = (self.profile.industry == "solar"
+                              and record["payload"].get("correction_reason") == RETRY_HELD_REASON
+                              and len(current_items) > len(prior_items)
+                              and current_items[:len(prior_items)] == prior_items
+                              and all(item["event_id"] in quota_events for item in current_items[len(prior_items):]))
+            # Web corrections retain the frozen collection and the delivery ledger.
             if not (previous and previous["revision"] + 1 == revision
-                    and empty_held_issue(previous["payload"])
                     and record["payload"].get("correction_reason")
-                    and record["payload"]["items"]
+                    and current_items
+                    and (empty_held_issue(previous["payload"]) or quota_addendum)
                     and record["batch_ids"] == previous["batch_ids"]):
                 raise Conflict("daily_briefing_already_finished")
         if record["state"] not in {"READY", "COMMITTED"}:

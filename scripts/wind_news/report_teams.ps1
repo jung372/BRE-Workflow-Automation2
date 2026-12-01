@@ -2,13 +2,14 @@
 if ($env:COMPUTERNAME -ne 'DESKTOP-EVU6USL') { throw 'Unexpected server' }
 $mode = if ($env:NEWS_REPORT_MODE) { $env:NEWS_REPORT_MODE } else { 'preview' }
 $day = $env:NEWS_REPORT_DATE
-if ($mode -notin @('preview', 'send', 'scheduled', 'diagnose', 'recover-web')) { throw 'Invalid report mode' }
+if ($mode -notin @('preview', 'send', 'scheduled', 'diagnose', 'recover-web', 'retry-solar-quota')) { throw 'Invalid report mode' }
 if ($day -and $day -notmatch '^\d{4}-\d{2}-\d{2}$') { throw 'Invalid issue date' }
-if ($mode -eq 'recover-web' -and -not $day) { throw 'Recovery issue date required' }
+$webRecovery = $mode -in @('recover-web', 'retry-solar-quota')
+if ($webRecovery -and -not $day) { throw 'Recovery issue date required' }
 $source = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path.Replace('\', '/')
 $linuxSource = (& wsl -d Ubuntu-24.04 --exec wslpath -a $source).Trim()
 if ($LASTEXITCODE -ne 0 -or -not $linuxSource) { throw 'WSL path conversion failed' }
-if ($mode -eq 'recover-web') {
+if ($webRecovery) {
     & wsl -d Ubuntu-24.04 --exec bash "$linuxSource/scripts/wind_news/report_linux.sh" $linuxSource $mode $day
     exit $LASTEXITCODE
 }

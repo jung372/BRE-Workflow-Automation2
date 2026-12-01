@@ -1,4 +1,5 @@
 """Deterministic normalization, evidence boundaries, frozen issue revisions."""
+from copy import deepcopy
 from datetime import date, datetime, time, timedelta, timezone
 import hashlib
 import html
@@ -17,6 +18,8 @@ from .dedup import RULE_VERSION, agreement_anchor, agreement_classification, eve
 
 KST = timezone(timedelta(hours=9))
 SUCCESS = {"success", "success_zero"}
+DAILY_CALL_LIMIT = "CODEX_DAILY_CALL_LIMIT"
+RETRY_HELD_REASON = "일일 호출 한도로 보류된 태양광 기사를 재검증하여 추가 게시"
 PUBLIC_ITEM_FIELDS = {"event_id", "representative_article_id", "headline", "summary", "primary_category", "tags", "source_name", "source_url", "source_published_at", "timestamp_basis", "evidence_scope", "project_name", "companies", "region", "wind_type", "solar_type", "contract_stage", "late_arrival", "amount", "currency", "capacity", "capacity_unit", "event_date"}
 EDITABLE_FIELDS = {"headline", "summary", "primary_category", "tags", "project_name", "companies", "region", "wind_type", "solar_type", "contract_stage"}
 
@@ -107,12 +110,14 @@ def automatic_allowed(policy):
     return bool(policy.get("automatic_publication") and gate.get("approved") and gate.get("private_days", 0) >= 7 and gate.get("evaluated_article_pairs", 0) >= 200 and gate.get("evaluated_events", 0) >= 50 and gate.get("verified_representatives", 0) >= 50 and gate.get("merge_precision", 0) >= .95 and gate.get("merge_recall", 0) >= .90 and gate.get("stage_merge_errors", 1) == 0 and gate.get("fact_match_rate", 0) == 1)
 
 
-def select_public_items(candidates, max_items):
+def select_public_items(candidates, max_items, *, retained=()):
     """Apply the municipality limit to the final headlines of one KST issue."""
-    selected, municipalities = [], {}
+    selected = list(retained)
+    retained_ids = {item["event_id"] for item in retained}
+    municipalities = {name: item["event_id"] for item in retained for name in headline_municipalities(item["headline"])}
     for candidate in sorted(candidates, key=lambda item: not item.get("developer_deal")):
         candidate.pop("publication_exclusion", None)
-        if not candidate["approved"]:
+        if not candidate["approved"] or candidate["item"]["event_id"] in retained_ids:
             continue
         item = candidate["item"]
         names = headline_municipalities(item["headline"])
@@ -240,6 +245,10 @@ class Pipeline:
         start, end = window(day, payload.get("cutoff"))
         issue_id = self.profile.issue_id(day)
         previous = self.store.issue(issue_id)
+        if payload.get("retry_daily_call_limit") is True:
+            return self.retry_daily_call_limit(previous)
+        if clean(payload.get("correction_reason")) == RETRY_HELD_REASON:
+            raise ValueError("RESERVED_QUOTA_CORRECTION_REASON")
         correction = bool(payload.get("correction_reason"))
         if previous and not correction:
             if previous["state"] != "BLOCKED" or not payload.get("retry_blocked"):
@@ -376,25 +385,10 @@ class Pipeline:
             else:
                 summary = self.summarizer(article, self.policy.get("summarizer", {}))
             item = {"event_id": event_id, "representative_article_id": article["article_id"], "headline": article["title"], "summary": summary.get("summary", ""), "primary_category": article["primary_category"], "tags": [article["contract_stage"]] if article["contract_stage"] != "미확인" else [], "source_name": article["source_name"], "source_url": article["url"], "source_published_at": article["source_published_at"], "timestamp_basis": article["timestamp_basis"], "evidence_scope": article["evidence_scope"], "project_name": article.get("project_name"), "companies": article.get("companies", []), "region": article.get("region"), self.profile.type_field: article[self.profile.type_field], "contract_stage": article["contract_stage"], "late_arrival": article["late_arrival"], "amount": None, "currency": None, "capacity": None, "capacity_unit": None}
-            validated = summary.get("valid") is True and isinstance(summary.get("summary"), str) and bool(summary["summary"].strip())
-            if validated and summary.get("validation_status") == "CODEX_VERIFIED":
-                metadata = summary.get("metadata", {})
-                combined = article["title"] + " " + article.get("description", "") + " " + article.get("text", "")
-                if isinstance(metadata.get("companies"), list) and all(isinstance(c, str) and c and c in combined for c in metadata["companies"]):
-                    item["companies"] = metadata["companies"]
-                for field in ("project_name", "region"):
-                    value = metadata.get(field)
-                    if value is None or isinstance(value, str) and value and value in combined:
-                        item[field] = value
-            oauth_reviewed = self.policy.get("review_mode") == "codex_oauth" and validated and summary.get("validation_status") == "CODEX_VERIFIED" and summary.get("review_required") is False
-            sensitive = (article["review_required"] or summary.get("review_required", True)) and not oauth_reviewed
-            rights = next((s.get("rights_reviewed", False) for s in active if s["source_id"] == article["source_id"]), False)
-            held = not validated or not item["summary"] or (self.policy.get("require_rights_review", True) and not rights) or (self.policy.get("review_mode") == "codex_oauth" and not oauth_reviewed)
-            diagnostic = str(summary.get("fallback_reason") or summary.get("validation_status") or "SUMMARY_VALIDATION_FAILED")
-            if not re.fullmatch(r"[A-Za-z0-9_]{1,100}", diagnostic):
-                diagnostic = "SUMMARY_VALIDATION_FAILED"
-            reason = diagnostic if not validated or (self.policy.get("review_mode") == "codex_oauth" and not oauth_reviewed) else "SOURCE_RIGHTS_UNREVIEWED" if held else "editorial_review" if sensitive else "draft_mode"
-            candidates.append({"item": item, "member_article_ids": [a["article_id"] for a in members], "evidence_hash": article["content_hash"], "review_required": sensitive, "held": held, "approved": automatic_allowed(self.policy) and not sensitive and not held, "reason": reason})
+            candidate = {"item": item, "member_article_ids": [a["article_id"] for a in members],
+                         "evidence_hash": article["content_hash"]}
+            self.evaluate_summary(candidate, article, summary, active)
+            candidates.append(candidate)
             if article["developer_deal"]:
                 candidates[-1]["developer_deal"] = True
         max_items = min(15, max(0, int(self.policy.get("max_items", 15))))
@@ -421,6 +415,89 @@ class Pipeline:
                     db.execute("INSERT INTO event_articles VALUES (?,?,?) ON CONFLICT DO NOTHING", [event_id, member["article_id"], decision])
         self.store.call(write, write=True)
         return self.store.issue(issue_id)
+
+    def retry_daily_call_limit(self, previous):
+        """Revalidate the original quota-held candidates and keep earlier approvals."""
+        if (self.profile.industry != "solar" or not previous or previous["state"] != "WEB_VERIFIED"
+                or not previous["payload"]["items"] or not previous["batch_ids"]
+                or self.policy.get("review_mode") != "codex_oauth" or not automatic_allowed(self.policy)):
+            raise ValueError("QUOTA_RETRY_REQUIRES_VERIFIED_SOLAR_EDITION")
+        candidates = deepcopy(previous["candidates"])
+        held = [c for c in candidates if c["held"] and not c["approved"] and c["reason"] == DAILY_CALL_LIMIT]
+        if not held:
+            raise ValueError("NO_QUOTA_HELD_CANDIDATES")
+        batch_ids = previous["batch_ids"]
+        ids = [c["item"]["representative_article_id"] for c in held]
+        batch_slots = ",".join("?" for _ in batch_ids)
+        article_slots = ",".join("?" for _ in ids)
+        snapshots = self.store.call(lambda db: db.execute(
+            f"""SELECT a.article_id,a.article_snapshot FROM batch_articles a
+                JOIN batches b USING(batch_id) WHERE a.batch_id IN ({batch_slots})
+                AND a.article_id IN ({article_slots}) ORDER BY b.created_at,b.batch_id""",
+            [*batch_ids, *ids]).fetchall())
+        articles = {article_id: json.loads(snapshot) if snapshot else None for article_id, snapshot in snapshots}
+        active = [s for s in self.collection.get("sources", []) if s.get("enabled", True)]
+        cfg = self.policy.get("summarizer", {})
+        deadline = monotonic_time.monotonic() + min(900, max(1, int(self.policy.get("summary_deadline_seconds", 900))))
+        for candidate in held:
+            if monotonic_time.monotonic() >= deadline:
+                break
+            article = articles.get(candidate["item"]["representative_article_id"])
+            if not article or digest({key: article.get(key) for key in ("title", "description", "text")}) != candidate["evidence_hash"]:
+                candidate["reason"] = "FROZEN_EVIDENCE_MISSING"
+                continue
+            if self.policy.get("require_free_access", False) and not free_access(article):
+                candidate["reason"] = "SOURCE_ACCESS_RESTRICTED"
+                continue
+            article["review_required"] = candidate["review_required"]
+            self.evaluate_summary(candidate, article, self.summarizer(article, cfg), active)
+        public = deepcopy(previous["payload"])
+        retained = public["items"]
+        max_items = min(15, max(0, int(self.policy.get("max_items", 15))))
+        selected = select_public_items(candidates, max_items, retained=retained)
+        if len(selected) <= len(retained):
+            raise ValueError("NO_ADDITIONAL_VERIFIED_TOPICS")
+        hold_count = sum(not c["approved"] and c["reason"] != "SUMMARY_BUDGET_EXHAUSTED" for c in candidates)
+        public["counts"].update(published_topics=len(selected), held=hold_count)
+        public.update(items=selected, headline_summary=[i["headline"] for i in selected[:3]],
+                      revision=previous["revision"] + 1, published_at=None, corrected_at=utcnow(),
+                      correction_reason=RETRY_HELD_REASON,
+                      content_status="partial" if public["coverage"]["partial"] or hold_count else "normal")
+        content_hash = approval_digest(public, candidates, batch_ids)
+
+        def write(db):
+            now = utcnow()
+            db.execute("INSERT INTO issues VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                       [previous["issue_id"], public["revision"], previous["issue_date"], "READY",
+                        content_hash, content_hash, canonical(public), canonical(candidates),
+                        canonical(batch_ids), None, now, now])
+
+        self.store.call(write, write=True)
+        return self.store.issue(previous["issue_id"], public["revision"])
+
+    def evaluate_summary(self, candidate, article, summary, active):
+        item = candidate["item"]
+        item["summary"] = summary.get("summary", "")
+        validated = summary.get("valid") is True and isinstance(summary.get("summary"), str) and bool(summary["summary"].strip())
+        if validated and summary.get("validation_status") == "CODEX_VERIFIED":
+            metadata = summary.get("metadata", {})
+            combined = article["title"] + " " + article.get("description", "") + " " + article.get("text", "")
+            if isinstance(metadata.get("companies"), list) and all(isinstance(c, str) and c and c in combined for c in metadata["companies"]):
+                item["companies"] = metadata["companies"]
+            for field in ("project_name", "region"):
+                value = metadata.get(field)
+                if value is None or isinstance(value, str) and value and value in combined:
+                    item[field] = value
+        oauth_reviewed = self.policy.get("review_mode") == "codex_oauth" and validated and summary.get("validation_status") == "CODEX_VERIFIED" and summary.get("review_required") is False
+        sensitive = (article["review_required"] or summary.get("review_required", True)) and not oauth_reviewed
+        rights = next((s.get("rights_reviewed", False) for s in active if s["source_id"] == article["source_id"]), False)
+        held = not validated or not item["summary"] or (self.policy.get("require_rights_review", True) and not rights) or (self.policy.get("review_mode") == "codex_oauth" and not oauth_reviewed)
+        diagnostic = str(summary.get("fallback_reason") or summary.get("validation_status") or "SUMMARY_VALIDATION_FAILED")
+        if not re.fullmatch(r"[A-Za-z0-9_]{1,100}", diagnostic):
+            diagnostic = "SUMMARY_VALIDATION_FAILED"
+        reason = diagnostic if not validated or (self.policy.get("review_mode") == "codex_oauth" and not oauth_reviewed) else "SOURCE_RIGHTS_UNREVIEWED" if held else "editorial_review" if sensitive else "draft_mode"
+        candidate.update(review_required=sensitive, held=held, reason=reason,
+                         approved=automatic_allowed(self.policy) and not sensitive and not held)
 
     def review(self, issue_id, request):
         def work(db):

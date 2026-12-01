@@ -33,6 +33,10 @@ else:
     config['industry'] = 'solar'
 # The requested model change applies to both generation and independent review.
 config['policy']['summarizer'].update(model='gpt-6.1-sol', review_model='gpt-6.1-sol')
+default_policy = json.loads((release / 'config' / 'solar_news_policy.json').read_text())
+minimum_calls = default_policy['summarizer']['max_calls_per_day']
+summarizer = config['policy']['summarizer']
+summarizer['max_calls_per_day'] = max(minimum_calls, summarizer.get('max_calls_per_day', minimum_calls))
 temporary = policy_path.with_suffix('.tmp')
 temporary.write_text(json.dumps(config, ensure_ascii=False, indent=2))
 os.chmod(temporary, 0o644)
@@ -77,4 +81,4 @@ printf 'SOLAR_SERVICE_READY release=%s\n' "$release_sha"
 docker exec -i "$cid" python - solar < "$source_root/scripts/wind_news/probe_morning.py"
 python3 "$source_root/scripts/wind_news/report_schedule.py" solar "$root"
 docker exec "$cid" python -c 'from news.dedup import RULE_VERSION; print("SOLAR_DEDUP_RULE=" + RULE_VERSION)'
-docker exec "$cid" python -c 'import json,os; from pathlib import Path; c=json.loads(Path(os.environ["SOLAR_NEWS_CONFIG"]).read_text()); s=c["policy"]["summarizer"]; print(json.dumps(dict(industry=c["industry"], model=s["model"], review_model=s["review_model"], collection_enabled=c["collection"]["enabled"], publisher_enabled=c["policy"]["publisher"]["enabled"], oauth_configured=(Path(os.environ["SOLAR_NEWS_CODEX_HOME"])/"auth.json").is_file(), teams_configured=bool(os.environ.get("SOLAR_NEWS_TEAMS_WEBHOOK_URL")), publish_connected=(Path(os.environ["SOLAR_NEWS_PUBLISH_CLONE"])/".git").is_dir())))'
+docker exec "$cid" python -c 'import json,os; from pathlib import Path; c=json.loads(Path(os.environ["SOLAR_NEWS_CONFIG"]).read_text()); s=c["policy"]["summarizer"]; print(json.dumps(dict(industry=c["industry"], model=s["model"], review_model=s["review_model"], daily_call_limit=s["max_calls_per_day"], collection_enabled=c["collection"]["enabled"], publisher_enabled=c["policy"]["publisher"]["enabled"], oauth_configured=(Path(os.environ["SOLAR_NEWS_CODEX_HOME"])/"auth.json").is_file(), teams_configured=bool(os.environ.get("SOLAR_NEWS_TEAMS_WEBHOOK_URL")), publish_connected=(Path(os.environ["SOLAR_NEWS_PUBLISH_CLONE"])/".git").is_dir())))'

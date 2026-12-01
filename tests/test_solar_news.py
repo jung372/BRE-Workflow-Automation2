@@ -15,7 +15,7 @@ if not all(importlib.util.find_spec(x) for x in ('duckdb', 'polars', 'flask', 'j
 from news.codex_summary import CodexSummary
 from news.delivery import build_card
 from news.locks import file_lock
-from news.pipeline import classify
+from news.pipeline import DAILY_CALL_LIMIT, classify
 from news.profiles import bind_config, profile_for
 from news.publisher import Publisher, build_snapshot
 from news.public_sources import parse_article
@@ -281,6 +281,48 @@ class SolarServiceTests(unittest.TestCase):
             self.assertEqual(send.call_count, 1)
             self.post('/v1/deliveries/send', {'issue_date': '2026-09-30'})
             self.assertEqual(send.call_count, 2)
+
+    def test_quota_addendum_retries_only_held_evidence_preserves_items_and_does_not_resend(self):
+        self.pipeline.policy.update(automatic_publication=True, review_mode="codex_oauth")
+        fixture = solar_fixture()
+        held_url = fixture["articles"][1]["url"]
+        self.pipeline.ingest(fixture, "fixture")
+        calls = []
+        blocked = {held_url}
+
+        def summarize(article, config):
+            calls.append(article["url"])
+            if article["url"] in blocked:
+                return {"valid": False, "fallback_reason": DAILY_CALL_LIMIT}
+            return {"summary": article["description"], "valid": True,
+                    "validation_status": "CODEX_VERIFIED", "review_required": False}
+
+        self.pipeline.summarizer = summarize
+        day = "2026-09-30"
+        original = self.pipeline.prepare({"issue_date": day, "batch_ids": ["fixture"]})
+        self.assertEqual(original["payload"]["counts"]["held"], 1)
+        published = self.runner.publish({"issue_id": original["issue_id"], "revision": 1,
+                                         "approval_hash": original["approval_hash"]})
+        self.assertEqual(len(published["issue"]["items"]), 1)
+        with patch.dict(os.environ, {"SOLAR_NEWS_TEAMS_WEBHOOK_URL": "fake-solar"}), \
+                patch("news.delivery.send_card", return_value={"status": "ACCEPTED"}) as send:
+            self.assertEqual(self.post("/v1/deliveries/send", {"issue_date": day}).json["status"], "ACCEPTED")
+            request = {"issue_date": day, "retry_daily_call_limit": True}
+            with self.assertRaisesRegex(ValueError, "NO_ADDITIONAL_VERIFIED_TOPICS"):
+                self.pipeline.prepare(request)
+            self.assertEqual(self.store.issue(original["issue_id"])["revision"], 1)
+            blocked.clear()
+            calls.clear()
+            job = self.runner.execute({"operation": "prepare", "payload": request, "idempotency_key": "quota-test"})
+            self.assertEqual(calls, [held_url])
+            revised = self.runner.publish({"issue_id": job["issue_id"], "revision": job["revision"],
+                                          "approval_hash": job["approval_hash"]})
+            self.assertEqual(revised["issue"]["items"][:1], published["issue"]["items"])
+            self.assertEqual(revised["issue"]["counts"]["published_topics"], 2)
+            self.assertEqual(revised["issue"]["counts"]["held"], 0)
+            self.assertEqual(revised["batch_ids"], published["batch_ids"])
+            self.post("/v1/deliveries/send", {"issue_date": day})
+            self.assertEqual(send.call_count, 1)
 
     def test_slot_idempotency_and_deadline(self):
         a = self.post('/v1/briefings/check', {}).json

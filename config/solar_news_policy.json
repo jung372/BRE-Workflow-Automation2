@@ -26,7 +26,7 @@
     "review_model": "gpt-6.1-sol",
     "reasoning_effort": "low",
     "review_reasoning_effort": "medium",
-    "max_calls_per_day": 40,
+    "max_calls_per_day": 60,
     "timeout_seconds": 90,
     "max_input_chars": 12000,
     "industry": "solar"

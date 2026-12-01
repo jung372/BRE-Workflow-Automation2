@@ -4,6 +4,11 @@ set -euo pipefail
 source_root=$(realpath "$1")
 mode=${2:-preview}
 day=${3:-}
+if [[ "$mode" == retry-solar-quota ]]; then
+    [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || exit 2
+    docker exec -i bre-solar-news-solar-news-service-1 python - solar "$day" "$mode" < "$source_root/scripts/wind_news/recover_empty_briefing.py"
+    exit
+fi
 if [[ "$mode" == recover-web ]]; then
     [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || exit 2
     client="$source_root/scripts/wind_news/recover_empty_briefing.py"
