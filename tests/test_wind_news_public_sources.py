@@ -1,6 +1,9 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import json
+from pathlib import Path
 
+from news.official_wind import KNREC_SOURCE_ID
 from news.public_sources import PublicCollector, SourceError, parse_article
 
 
@@ -41,6 +44,27 @@ class Transport:
 
 
 class PublicSourceTests(unittest.TestCase):
+    def test_collects_older_official_announcement_for_today(self):
+        source = next(s for s in json.loads(Path("config/wind_news_collection.json").read_text())["sources"]
+                      if s["source_id"] == KNREC_SOURCE_ID)
+        title = "2026년 하반기 육상풍력 고정가격계약 경쟁입찰 종합설명회 안내"
+        notice_list = (f'<div class="table_list"><table><tbody><tr><td class="left">'
+                       f'<a href="./view.do?no=7303">{title}</a></td><td>2026-11-25</td>'
+                       f'</tr></tbody></table></div>').encode()
+        empty_list = b'<div class="table_list"><table><tbody></tbody></table></div>'
+        notice = (f'<p class="notice_view_tit">{title}</p>'
+                  '<ul class="notice_view_info"><li>RPS사업처</li><li>2026-11-25</li></ul>'
+                  '<p class="notice_view_txt">2026년 하반기 육상풍력 고정가격계약 경쟁입찰 종합설명회를 개최합니다.'
+                  '<br>ㅇ 일 시 : 2026. 12. 2.(수), 10:30 ~ 12:00'
+                  '<br>ㅇ 장 소 : 서울 삼정호텔 아도니스홀<br>참석 희망자는 사전신청을 완료해 주시기 바랍니다.</p>').encode()
+        transport = Transport([Response(notice_list), Response(empty_list), Response(notice)])
+        collector = PublicCollector({"sources": [source]}, transport, sleeper=lambda _: None)
+        cutoff = datetime.fromisoformat("2026-12-02T07:30:00+09:00")
+        result = collector.collect(since=cutoff - timedelta(hours=72), until=cutoff)
+        self.assertEqual(result["source_results"][0]["status"], "success")
+        self.assertEqual([(a["source_published_at"], a["published_at_basis"]) for a in result["articles"]],
+                         [("2026-11-25T00:00:00+09:00", "publisher_notice_date")])
+
     def test_solar_discovery_collects_solar_only_articles(self):
         title = "영농형 태양광 발전소 준공"
         article = page(("태양광 발전소가 준공돼 전력 공급을 시작했다. " * 8)).replace(

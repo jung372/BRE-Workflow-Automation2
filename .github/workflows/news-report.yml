@@ -5,12 +5,20 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'preview 미리보기 / send 발송 / diagnose 진단 / recover-web 빈 호 웹 정정 / retry-solar-quota 태양광 호출 한도 보류 재검증'
+        description: 'preview 미리보기 / send 발송 / diagnose 진단 / recover-web 빈 호 웹 정정 / retry-solar-quota 태양광 재검증 / add-wind 풍력 웹 기사 추가'
         type: choice
-        options: [preview, send, diagnose, recover-web, retry-solar-quota]
+        options: [preview, send, diagnose, recover-web, retry-solar-quota, add-wind]
         default: preview
       issue_date:
         description: '보고서 날짜 YYYY-MM-DD (비우면 서울 기준 오늘)'
+        type: string
+        required: false
+      wind_notice_id:
+        description: 'add-wind용 공단 공지 no'
+        type: string
+        required: false
+      wind_common_article_ids:
+        description: 'add-wind용 기존 미요약 공통 기사 ID를 쉼표로 구분'
         type: string
         required: false
 
@@ -29,14 +37,14 @@ jobs:
   news-report:
     if: github.ref == 'refs/heads/main' || inputs.mode == 'diagnose'
     runs-on: [self-hosted, windows, x64, bre-workflow-server]
-    timeout-minutes: ${{ (inputs.mode == 'recover-web' || inputs.mode == 'retry-solar-quota') && 90 || 5 }}
+    timeout-minutes: ${{ contains(fromJSON('["recover-web","retry-solar-quota","add-wind"]'), inputs.mode) && 90 || 5 }}
     steps:
       - name: 코드 체크아웃
         uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: 뉴스 브리핑 확인 및 Teams 보고
-        if: inputs.mode != 'recover-web' && inputs.mode != 'retry-solar-quota'
+        if: inputs.mode != 'recover-web' && inputs.mode != 'retry-solar-quota' && inputs.mode != 'add-wind'
         shell: powershell
         env:
           WIND_NEWS_TEAMS_WEBHOOK_URL: ${{ secrets.WIND_NEWS_TEAMS_WEBHOOK_URL }}
@@ -44,9 +52,11 @@ jobs:
           NEWS_REPORT_DATE: ${{ inputs.issue_date }}
         run: .\scripts\wind_news\report_teams.ps1
       - name: 수집된 기사로 웹 브리핑 복구
-        if: inputs.mode == 'recover-web' || inputs.mode == 'retry-solar-quota'
+        if: inputs.mode == 'recover-web' || inputs.mode == 'retry-solar-quota' || inputs.mode == 'add-wind'
         shell: powershell
         env:
           NEWS_REPORT_MODE: ${{ inputs.mode }}
           NEWS_REPORT_DATE: ${{ inputs.issue_date }}
+          WIND_NOTICE_ID: ${{ inputs.wind_notice_id }}
+          WIND_COMMON_ARTICLE_IDS: ${{ inputs.wind_common_article_ids }}
         run: .\scripts\wind_news\report_teams.ps1

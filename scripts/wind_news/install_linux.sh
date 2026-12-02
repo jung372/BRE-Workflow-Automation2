@@ -30,6 +30,12 @@ if not policy_path.exists():
 # Preserve all other operator settings when upgrading an existing installation.
 config = json.loads(policy_path.read_text())
 config.setdefault('policy', {})['require_free_access'] = True
+collection = config['collection']
+if collection.get('provider') == 'public_publishers':
+    sources = collection.setdefault('sources', [])
+    if not any(source.get('source_id') == 'knrec_wind' for source in sources):
+        defaults = json.loads((release / 'config' / 'wind_news_collection.json').read_text())
+        sources.append(next(source for source in defaults['sources'] if source['source_id'] == 'knrec_wind'))
 policy_path.write_text(json.dumps(config, ensure_ascii=False, indent=2))
 token_path = root / 'settings' / 'service-token'
 if not token_path.exists():

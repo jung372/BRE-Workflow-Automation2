@@ -9,6 +9,7 @@ import unittest
 if not all(importlib.util.find_spec(x) for x in ("duckdb", "polars")):
     raise unittest.SkipTest("wind-news isolated dependencies are not installed")
 
+from news.official_wind import KNREC_SOURCE_ID
 from news.pipeline import Pipeline, automatic_allowed, classify, normalize_url
 from news.store import Conflict, Store, canonical
 
@@ -99,6 +100,31 @@ class PipelineTests(unittest.TestCase):
             self.assertIn("부유식 해상", {item["wind_type"] for item in items})
             self.assertEqual(sum(c.get("publication_exclusion", {}).get("reason") == "offshore_daily_limit"
                                  for c in result["candidates"]), 2)
+
+    def test_event_day_official_notice_and_relevant_common_story_get_summary_slots(self):
+        self.pipeline.policy.update(automatic_publication=True, review_mode="codex_oauth",
+                                    max_summary_candidates=2)
+        self.pipeline.collection["sources"][0]["allow_body"] = True
+        self.pipeline.collection["sources"].append({
+            **self.pipeline.collection["sources"][0], "source_id": KNREC_SOURCE_ID, "required": False})
+        self.pipeline.summarizer = lambda article, config: {**summary(article, config), "validation_status": "CODEX_VERIFIED"}
+        notice = "육상풍력 고정가격계약 경쟁입찰 종합설명회 안내"
+        common = "전기사업 설비용량 10% 이하 변경 신고제 추진"
+        incidental = "전기차 세액공제 개정안 의결"
+        offshore = "해상풍력 신규 프로젝트 착공"
+        payload = self.wind_reports([
+            (notice, "설명회를 개최합니다. 일시: 2026. 9. 30. 10:30", "09:00"),
+            (common, "전기사업법 개정을 추진한다. 신고 기준을 마련한다. 풍력 발전사업에도 적용한다.", "10:00"),
+            (incidental, "전기차 생산 세액공제를 신설한다. 국산 차량에만 적용한다. 과거 풍력 법안을 처리했다.", "11:00"),
+            (offshore, "해상풍력 신규 프로젝트에 착공했다.", "12:00"),
+        ])
+        payload["articles"][0].update(source_id=KNREC_SOURCE_ID, source_published_at="2026-09-23T00:00:00+09:00")
+        payload["source_results"].append({"source_id": KNREC_SOURCE_ID, "status": "success", "count": 1})
+        record = self.prepare(payload=payload)
+        self.assertEqual([item["headline"] for item in record["payload"]["items"]], [notice, common])
+        self.assertFalse(record["payload"]["items"][0]["late_arrival"])
+        self.assertEqual(record["payload"]["counts"]["eligible_articles"], 3)
+        self.assertEqual(record["payload"]["counts"]["deferred"], 1)
 
     def wind_reports(self, reports):
         return {"articles": [dict(source_id="fixture", title=title, description="", text=body,

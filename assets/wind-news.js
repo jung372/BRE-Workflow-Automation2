@@ -43,7 +43,8 @@
       eligible: '적합 기사', deduplicated: '중복 통합', published: '게시 사건', held: '검증 보류', deferred: '이번 호 요약 대상 외', held_articles: '검증 보류', selected: '선정 기사', merged: '중복 통합' }[key] || key;
   }
   function timestampBasisLabel(basis) {
-    return { publisher_article_meta: '언론사 원문 발행시각', naver_pubDate: '네이버 뉴스 API 제공 발행시각', discovered_at: '수집 시각 (원문 발행시각 미확인)',
+    return { publisher_article_meta: '언론사 원문 발행시각', publisher_notice_date: '공식 공지 게시일',
+      naver_pubDate: '네이버 뉴스 API 제공 발행시각', discovered_at: '수집 시각 (원문 발행시각 미확인)',
       collected_at: '수집 시각 (원문 발행시각 미확인)', date_only: '발행일만 확인', unknown: '미확인' }[basis] || '기타 기사시각 기준';
   }
   function correctionEntries(issue) {
@@ -129,9 +130,11 @@
     if (!validIssue(issue, descriptor)) throw new Error('호 정보와 게시 내용이 일치하지 않습니다.');
     issueCache.set(key, issue); lastIssue.set(issue.issue_date, issue); return issue;
   }
-  function formatTime(value) {
+  function formatTime(value, dateOnly = false) {
     if (!value || !Number.isFinite(Date.parse(value))) return '미확인';
-    return new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(value)) + ' KST';
+    const options = { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' };
+    if (dateOnly) return new Intl.DateTimeFormat('ko-KR', options).format(new Date(value));
+    return new Intl.DateTimeFormat('ko-KR', { ...options, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(value)) + ' KST';
   }
   function articleCard(item, position, archive) {
     const card = el('article', null, 'wn-article');
@@ -147,7 +150,8 @@
     if (item.evidence_scope && !['full_text', 'FULL_TEXT', 'full'].includes(item.evidence_scope)) card.append(el('p', '근거 범위: ' + (evidenceLabels[item.evidence_scope] || item.evidence_scope), 'wn-evidence'));
     if (item.timestamp_basis && !['source', 'source_published_at', 'published_at'].includes(item.timestamp_basis)) card.append(el('p', '기사시각 기준: ' + timestampBasisLabel(item.timestamp_basis), 'wn-evidence'));
     const foot = el('div', null, 'wn-article-footer');
-    foot.append(el('span', (item.source_name || '출처 미확인') + ' · ' + formatTime(item.source_published_at), 'wn-muted'));
+    const dateOnly = item.timestamp_basis === 'publisher_notice_date';
+    foot.append(el('span', (item.source_name || '출처 미확인') + ' · ' + formatTime(item.source_published_at, dateOnly), 'wn-muted'));
     const actions = el('div', null, 'wn-links');
     const url = safeSource(item.source_url);
     if (url) { const source = link('원문 보기 ↗', url); source.target = '_blank'; source.rel = 'noopener noreferrer'; actions.append(source); }

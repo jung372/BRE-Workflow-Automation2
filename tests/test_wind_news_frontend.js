@@ -149,6 +149,7 @@ test('canonical public status and editorial metrics have Korean labels', () => {
   assert.equal(W.countLabel('merged_duplicates'), '중복 통합');
   assert.equal(W.countLabel('published_topics'), '게시 사건');
   assert.equal(W.timestampBasisLabel('naver_pubDate'), '네이버 뉴스 API 제공 발행시각');
+  assert.equal(W.timestampBasisLabel('publisher_notice_date'), '공식 공지 게시일');
 });
 test('canonical correction reason and time are displayed along with legacy history', () => {
   const note = { reason: '계약 단계 정정', corrected_at: '2026-09-30T03:00:00Z' };

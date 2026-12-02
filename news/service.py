@@ -12,7 +12,9 @@ import time
 from flask import Flask, jsonify, render_template, request
 
 from .profiles import profile_for, bind_config
-from .pipeline import DAILY_CALL_LIMIT, KST, RETRY_HELD_REASON, SUCCESS, Pipeline, approval_digest, empty_held_issue, window
+from .pipeline import (DAILY_CALL_LIMIT, KST, RETRY_HELD_REASON, SUCCESS, WIND_ADDENDUM_REASON,
+                       Pipeline, approval_digest, empty_held_issue, window)
+from .relevance import OFFSHORE_WIND_TYPES
 from .schedule import FIRST_SEND, MAINTENANCE_PAUSE, MORNING_START, PURGE_LAST_START, SEND_DEADLINE, scheduled_job, slot
 from .store import Conflict, Store, canonical, utcnow
 
@@ -187,7 +189,20 @@ class JobRunner:
             raise Conflict("approved_content_changed")
         if record["state"] == "WEB_VERIFIED":
             return present_issue(record)
-        if self.briefing_stopped(record["issue_date"]):
+        if record["payload"].get("correction_reason") == WIND_ADDENDUM_REASON:
+            previous = self.store.verified_issue(issue_id)
+            prior_items = previous["payload"]["items"] if previous else []
+            items = record["payload"]["items"]
+            added = items[len(prior_items):]
+            candidates = {c["item"]["event_id"]: c for c in record["candidates"] if c["approved"] and not c["held"]}
+            if (self.profile.industry != "wind" or not previous or previous["revision"] + 1 != revision
+                    or not prior_items or items[:len(prior_items)] != prior_items
+                    or record["batch_ids"][:-1] != previous["batch_ids"]
+                    or not {"육상", "공통"} <= {item["wind_type"] for item in added}
+                    or any(item["wind_type"] in OFFSHORE_WIND_TYPES
+                           or candidates.get(item["event_id"], {}).get("item") != item for item in added)):
+                raise Conflict("invalid_wind_addendum")
+        elif self.briefing_stopped(record["issue_date"]):
             previous = self.store.verified_issue(issue_id)
             current_items = record["payload"]["items"]
             prior_items = previous["payload"]["items"] if previous else []

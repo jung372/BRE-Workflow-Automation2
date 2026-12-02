@@ -1,5 +1,6 @@
 import copy
 from datetime import datetime, timedelta, timezone
+import hashlib
 import importlib.util
 import json
 import os
@@ -11,6 +12,8 @@ from unittest.mock import patch
 if not all(importlib.util.find_spec(x) for x in ("duckdb", "polars", "flask", "jsonschema")):
     raise unittest.SkipTest("wind-news isolated dependencies are not installed")
 
+from news.official_wind import KNREC_SOURCE_ID
+from news.pipeline import WIND_ADDENDUM_REASON
 from news.service import create_app
 from news.store import Conflict, Store
 
@@ -409,6 +412,56 @@ class ServiceTests(unittest.TestCase):
             self.assertEqual(self.store.daily_delivery("2026-09-30")["revision"], 1)
             with self.assertRaisesRegex(Conflict, "daily_briefing_already_finished"):
                 self.publish(self.pipeline.prepare(correction))
+
+    def test_wind_addendum_preserves_published_items_and_teams_delivery(self):
+        source = self.config["collection"]["sources"][0]
+        source["allow_body"] = True
+        self.config["collection"]["sources"].append({**source, "source_id": KNREC_SOURCE_ID, "required": False})
+        self.config["policy"].update(automatic_publication=True, review_mode="codex_oauth", max_summary_candidates=5)
+        self.pipeline.summarizer = lambda article, _: {
+            "valid": True, "summary": article["title"], "review_required": False, "validation_status": "CODEX_VERIFIED",
+        }
+        common = "재생에너지 계약시장 운영방안 발표"
+        original_articles = [
+            {"title": f"{region} 해상풍력 개발권 인수", "text": f"{region} 사업의 개발권을 인수했다.",
+             "source_id": "fixture", "url": f"https://example.kr/offshore/{index}",
+             "source_published_at": "2026-09-29T10:00:00+09:00"}
+            for index, region in enumerate(("태안군", "군산시", "울산시", "신안군", "영광군"))
+        ]
+        original_articles.append({**original_articles[0], "title": common, "url": "https://example.kr/common",
+                                  "text": "새 계약시장에 풍력 발전사업이 참여한다."})
+        self.pipeline.ingest({"articles": original_articles, "source_results": [
+            {"source_id": "fixture", "status": "success", "count": len(original_articles)}]}, "cutoff")
+        original = self.publish(self.pipeline.prepare({"issue_date": "2026-09-30", "batch_ids": ["cutoff"]}))
+        self.assertEqual(len(original["issue"]["items"]), 5)
+        deferred = next(c for c in original["candidates"] if c["item"]["headline"] == common)
+        self.assertEqual(deferred["reason"], "SUMMARY_BUDGET_EXHAUSTED")
+
+        notice = {**original_articles[0], "source_id": KNREC_SOURCE_ID, "url": "https://example.kr/official",
+                  "title": "육상풍력 고정가격계약 경쟁입찰 종합설명회",
+                  "text": "일시: 2026. 9. 30. 10:30", "source_published_at": "2026-09-23T00:00:00+09:00"}
+        self.pipeline.ingest({"articles": [notice], "source_results": [
+            {"source_id": KNREC_SOURCE_ID, "status": "success", "count": 1}]}, "official")
+        candidate_id = deferred["item"]["representative_article_id"]
+        notice_id = hashlib.sha256(notice["url"].encode()).hexdigest()
+        correction = {"issue_date": "2026-09-30", "batch_ids": ["cutoff", "official"],
+                      "base_revision": 1, "wind_addendum": True,
+                      "article_ids": [notice_id, candidate_id], "correction_reason": WIND_ADDENDUM_REASON}
+        with patch.dict(os.environ, {"WIND_NEWS_TEAMS_WEBHOOK_URL": "https://fixture.logic.azure.com/example"}), \
+                patch("news.delivery.send_card", return_value={"status": "ACCEPTED"}) as send:
+            self.morning()
+            self.runner.run_once()
+            with self.assertRaisesRegex(ValueError, "INVALID_WIND_ADDENDUM_MEMBERS"):
+                self.pipeline.prepare({**correction, "batch_ids": ["cutoff"], "article_ids": [candidate_id]})
+            corrected = self.publish(self.pipeline.prepare(correction))
+            items = corrected["issue"]["items"]
+            self.assertEqual(corrected["revision"], 2)
+            self.assertEqual(items[:5], original["issue"]["items"])
+            self.assertEqual([item["headline"] for item in items[5:]], [notice["title"], common])
+            self.morning(0, 25, 30)
+            self.runner.run_once()
+            self.assertEqual(send.call_count, 1)
+            self.assertEqual(self.store.daily_delivery("2026-09-30")["revision"], 1)
 
     def test_unknown_preserves_diagnostics_and_never_resends_after_restart(self):
         self.publish(self.ready())

@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 from bs4 import BeautifulSoup
 
 from .collector import _instant, clean_text, safe_public_url
+from .official_wind import NOTICE_LOOKBACK, NOTICE_TZ, notice_event_date, notice_links, notice_metadata
 from .relevance import industry_relevant
 
 
@@ -87,7 +88,15 @@ def publisher_timestamp(value):
 
 def parse_article(content, source, url):
     soup = BeautifulSoup(content, "html.parser")
-    metadata = publisher_metadata(soup)
+    official_notice = source.get("discovery") == "knrec_notice"
+    if official_notice:
+        notice = notice_metadata(soup)
+        if notice is None:
+            raise SourceError("ARTICLE_PARSE_FAILED")
+        title, posted = notice
+        metadata = {"title": title}
+    else:
+        metadata = publisher_metadata(soup)
     selectors = [source["body_selector"]] if source.get("body_selector") else BODY_SELECTORS
     body = next((node for selector in selectors if (node := soup.select_one(selector)) is not None
                  and len(node.get_text(' ',strip=True)) >= 100), None)
@@ -113,12 +122,14 @@ def parse_article(content, source, url):
     # Personnel notices mentioning a wind division are not industry news.
     if re.match(r"[\[(]?(인사|부고|동정)[\])]?", headline):
         return None
-    published_at = publisher_timestamp(metadata.get("published", ""))
+    published_at = (datetime(posted.year, posted.month, posted.day, tzinfo=NOTICE_TZ)
+                    if official_notice else publisher_timestamp(metadata.get("published", "")))
     name = (clean_text(metadata.get("name")) or urlsplit(url).hostname) if source.get("discovery") == "naver_news_search" else source["name"]
     return {"article_id": hashlib.sha256(url.encode()).hexdigest(), "url": url,
         "title": headline.removesuffix(" | 연합뉴스"), "description": "", "text": text,
         "source_id": source["source_id"], "source_name": name,
-        "source_published_at": published_at.isoformat(), "published_at_basis": "publisher_article_meta",
+        "source_published_at": published_at.isoformat(),
+        "published_at_basis": "publisher_notice_date" if official_notice else "publisher_article_meta",
         "evidence_scope": "full_text", "access_status": "free", "is_paywalled": False,
         "access_basis": "public_article_body", "access_checked_at": datetime.now(timezone.utc).isoformat()}
 
@@ -228,6 +239,15 @@ class PublicCollector:
                 if not next_page:
                     break
                 url = urljoin(final, next_page)
+        elif source["discovery"] == "knrec_notice":
+            today = end.astimezone(NOTICE_TZ).date()
+            for url in source["list_urls"]:
+                content, final = self.fetch(url, source)
+                board_links = notice_links(BeautifulSoup(content, "html.parser"), final,
+                                           today - NOTICE_LOOKBACK, today)
+                if board_links is None:
+                    raise SourceError("LIST_PARSE_FAILED")
+                links.extend(link for link in board_links if link not in links)
         else:
             raise SourceError("DISCOVERY_UNSUPPORTED")
         limit = min(100, max(1, self.config.get("max_articles_per_source", 30)))
@@ -236,6 +256,7 @@ class PublicCollector:
     def collect(self, since=None, until=None):
         end = _instant(until or self.clock())
         start = _instant(since) if since else end - timedelta(hours=72)
+        collection_day = end.astimezone(NOTICE_TZ).date()
         articles, results = [], []
         for source in self.config.get("sources", []):
             source = {**source, "industry": self.config.get("industry", "wind")}
@@ -245,7 +266,9 @@ class PublicCollector:
                 from .search_sources import SearchCollector
                 sector = "태양광" if source["industry"] == "solar" else "풍력"
                 deal_queries = (f"{sector} 개발사 매각", f"{sector} 개발권 인수")
-                onshore_queries = ("육상풍력", "육상풍력 인허가", "육상풍력 입찰", "육상풍력 착공") if source["industry"] == "wind" else ()
+                onshore_queries = ("육상풍력", "육상풍력 인허가", "육상풍력 입찰", "육상풍력 착공",
+                                   "육상풍력 고정가격계약", "육상풍력 설명회", "풍력 PPA",
+                                   "풍력 전력구매계약") if source["industry"] == "wind" else ()
                 queries = list(dict.fromkeys((*onshore_queries, *deal_queries, *self.config.get("queries", []))))
                 searched = SearchCollector({**self.config, "queries": queries}, self.transport, self.clock, self.sleep)
                 searched.resolve = self.resolve
@@ -259,7 +282,12 @@ class PublicCollector:
                     try:
                         content, final = self.fetch(url, source)
                         article = parse_article(content, source, final)
-                        if article and start <= _instant(article["source_published_at"]) <= end:
+                        if not article:
+                            continue
+                        published = _instant(article["source_published_at"])
+                        scheduled = (notice_event_date(article["title"], article["text"])
+                                     if source["discovery"] == "knrec_notice" else None)
+                        if published <= end and (start <= published or scheduled == collection_day):
                             accepted.append(article)
                     except SourceError as exc:
                         if str(exc) == "ARTICLE_ACCESS_RESTRICTED":

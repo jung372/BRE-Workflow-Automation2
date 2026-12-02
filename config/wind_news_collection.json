@@ -102,6 +102,23 @@
       "allow_body": true,
       "authorization_basis": "user_instruction_2026-10-01_industry_search",
       "discovery": "naver_news_search"
+    },
+    {
+      "source_id": "knrec_wind",
+      "name": "한국에너지공단 신재생에너지센터",
+      "hosts": ["www.knrec.or.kr"],
+      "enabled": true,
+      "required": false,
+      "domestic": true,
+      "language": "ko",
+      "trust_score": 40,
+      "allow_body": true,
+      "discovery": "knrec_notice",
+      "list_urls": [
+        "https://www.knrec.or.kr/biz/pds/notice/list.do",
+        "https://www.knrec.or.kr/biz/pds/businoti/list.do"
+      ],
+      "body_selector": ".notice_view_txt"
     }
   ],
   "max_articles_per_source": 30,

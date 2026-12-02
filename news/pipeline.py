@@ -11,9 +11,10 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import polars as pl
 
 from .municipalities import headline_municipalities
+from .official_wind import KNREC_SOURCE_ID, notice_event_date
 from .profiles import profile_for
 from .store import Conflict, canonical, digest, utcnow
-from .relevance import (OFFSHORE_WIND_TYPES, classify_wind_type, editorial_order,
+from .relevance import (OFFSHORE_WIND_TYPES, classify_wind_type, common_wind_subject, editorial_order,
                         editorial_priority, editorial_scope, industry_relevant, representative_order)
 from .dedup import RULE_VERSION, agreement_anchor, agreement_classification, event_anchor, group_events, same_event
 
@@ -21,6 +22,7 @@ KST = timezone(timedelta(hours=9))
 SUCCESS = {"success", "success_zero"}
 DAILY_CALL_LIMIT = "CODEX_DAILY_CALL_LIMIT"
 RETRY_HELD_REASON = "일일 호출 한도로 보류된 태양광 기사를 재검증하여 추가 게시"
+WIND_ADDENDUM_REASON = "육상풍력 공식 설명회와 풍력 공통 정책 기사를 추가 게시"
 PUBLIC_ITEM_FIELDS = {"event_id", "representative_article_id", "headline", "summary", "primary_category", "tags", "source_name", "source_url", "source_published_at", "timestamp_basis", "evidence_scope", "project_name", "companies", "region", "wind_type", "solar_type", "contract_stage", "late_arrival", "amount", "currency", "capacity", "capacity_unit", "event_date"}
 EDITABLE_FIELDS = {"headline", "summary", "primary_category", "tags", "project_name", "companies", "region", "wind_type", "solar_type", "contract_stage"}
 
@@ -262,8 +264,17 @@ class Pipeline:
         previous = self.store.issue(issue_id)
         if payload.get("retry_daily_call_limit") is True:
             return self.retry_daily_call_limit(previous)
-        if clean(payload.get("correction_reason")) == RETRY_HELD_REASON:
-            raise ValueError("RESERVED_QUOTA_CORRECTION_REASON")
+        addendum = payload.get("wind_addendum") is True
+        reason = clean(payload.get("correction_reason"))
+        if addendum:
+            if (self.profile.industry != "wind" or not previous or previous["state"] != "WEB_VERIFIED"
+                    or previous["revision"] != payload.get("base_revision") or not previous["payload"]["items"]
+                    or not previous["batch_ids"] or reason != WIND_ADDENDUM_REASON
+                    or self.policy.get("review_mode") != "codex_oauth" or not automatic_allowed(self.policy)
+                    or not payload.get("batch_ids") or not payload.get("article_ids")):
+                raise ValueError("WIND_ADDENDUM_REQUIRES_VERIFIED_EDITION")
+        elif reason in {RETRY_HELD_REASON, WIND_ADDENDUM_REASON}:
+            raise ValueError("RESERVED_QUOTA_CORRECTION_REASON" if reason == RETRY_HELD_REASON else "RESERVED_WIND_ADDENDUM_REASON")
         correction = bool(payload.get("correction_reason"))
         if previous and not correction:
             if previous["state"] != "BLOCKED" or not payload.get("retry_blocked"):
@@ -296,7 +307,7 @@ class Pipeline:
                 articles = list(by_article.values())
             published_articles, published_events, published_urls, recent_articles = set(), set(), set(), []
             seen_issues = set()
-            for row in db.execute("SELECT payload,candidates,batch_ids FROM issues WHERE state IN ('COMMITTED','WEB_VERIFIED') AND issue_id<>? ORDER BY issue_date DESC,revision DESC", [issue_id]).fetchall():
+            for row in db.execute("SELECT payload,candidates,batch_ids FROM issues WHERE state IN ('COMMITTED','WEB_VERIFIED') AND (issue_id<>? OR ?) ORDER BY issue_date DESC,revision DESC", [issue_id, addendum]).fetchall():
                 prior = json.loads(row[0])
                 for item in prior["items"]:
                     published_articles.add(item["representative_article_id"])
@@ -312,7 +323,8 @@ class Pipeline:
                 # two KST issue dates, including late arrivals and legacy IDs.
                 latest = prior["issue_id"] not in seen_issues
                 seen_issues.add(prior["issue_id"])
-                if not latest or not date.fromisoformat(day) - timedelta(days=2) <= date.fromisoformat(prior["issue_date"]) < date.fromisoformat(day):
+                last_day = end.date() if addendum else start.date()
+                if not latest or not end.date() - timedelta(days=2) <= date.fromisoformat(prior["issue_date"]) <= last_day:
                     continue
                 evidence = {item["representative_article_id"]: {
                     **item, "title": item["headline"], "url": item["source_url"],
@@ -326,8 +338,12 @@ class Pipeline:
                         if snapshot:
                             evidence[article_id] = json.loads(snapshot)
                 recent_articles.extend(evidence.values())
-            return batches, frozen_ids, articles, published_articles, published_events, published_urls, recent_articles
-        batches, frozen_ids, articles, prior_articles, prior_events, prior_urls, recent_articles = self.store.call(read)
+            extra_ids = set()
+            if addendum and frozen_ids[:-1] == previous["batch_ids"]:
+                extra_ids = {row[0] for row in db.execute(
+                    "SELECT article_id FROM batch_articles WHERE batch_id=?", [frozen_ids[-1]]).fetchall()}
+            return batches, frozen_ids, articles, published_articles, published_events, published_urls, recent_articles, extra_ids
+        batches, frozen_ids, articles, prior_articles, prior_events, prior_urls, recent_articles, extra_ids = self.store.call(read)
         selected_ids = payload.get("article_ids")
         if selected_ids is not None:
             if not correction or not isinstance(selected_ids, list) or not selected_ids or len(selected_ids) > 10000 or any(not isinstance(x, str) for x in selected_ids) or len(set(selected_ids)) != len(selected_ids):
@@ -335,6 +351,13 @@ class Pipeline:
             selected_ids = set(selected_ids)
             if not selected_ids <= {a["article_id"] for a in articles}:
                 raise ValueError("correction_article_not_in_frozen_batches")
+        if addendum:
+            deferred_ids = {c["item"]["representative_article_id"] for c in previous["candidates"]
+                            if c["reason"] == "SUMMARY_BUDGET_EXHAUSTED"
+                            and c["item"]["wind_type"] not in OFFSHORE_WIND_TYPES}
+            if (len(extra_ids) != 1 or not extra_ids < selected_ids or not selected_ids - extra_ids <= deferred_ids
+                    or extra_ids & deferred_ids):
+                raise ValueError("INVALID_WIND_ADDENDUM_MEMBERS")
         source_status = {}
         for batch in batches:
             for result in json.loads(batch[2]):
@@ -354,7 +377,12 @@ class Pipeline:
             if self.policy.get("require_free_access", False) and not free_access(article):
                 continue
             published = instant(article["source_published_at"])
-            if (not end.astimezone(timezone.utc) - timedelta(hours=72) <= published < end.astimezone(timezone.utc)
+            recent = end - timedelta(hours=72) <= published < end
+            scheduled_today = (article["source_id"] == KNREC_SOURCE_ID and published < end
+                               and notice_event_date(article["title"], article.get("text", "")) == end.date())
+            if addendum and article["article_id"] in extra_ids and not scheduled_today:
+                continue
+            if (not (recent or scheduled_today)
                     or article["article_id"] in prior_articles or article_url_key(urlsplit(article["url"])) in prior_urls):
                 continue
             scope = editorial_scope(article["title"], article.get("description", ""),
@@ -362,13 +390,20 @@ class Pipeline:
             if scope in {"foreign_market", "technology_rnd"}:
                 continue
             article["developer_deal"] = scope == "developer_deal"
-            eligible += 1
             classification = classify(article, self.profile.industry)
+            if addendum and classification["wind_type"] in OFFSHORE_WIND_TYPES:
+                continue
+            if (self.profile.industry == "wind" and classification["wind_type"] == "공통"
+                    and not article["developer_deal"]
+                    and not common_wind_subject(article["title"], article.get("description", ""), article.get("text", ""))):
+                continue
+            eligible += 1
             key = event_key(article, classification)
             event_id = "evt-" + key[:24]
             if event_id in prior_events:
                 continue
-            article.update(classification, event_id=event_id, event_key=key, late_arrival=published < start.astimezone(timezone.utc))
+            article.update(classification, event_id=event_id, event_key=key,
+                           late_arrival=published < start and not scheduled_today)
             eligible_articles.append(article)
         groups = group_events(eligible_articles, self.profile.industry)
         for article in recent_articles:
@@ -395,7 +430,8 @@ class Pipeline:
                 seen_municipalities.update(names)
         summary_order = first_pass + later_pass
         if self.profile.industry == "wind":
-            summary_order.sort(key=lambda pair: editorial_priority(pair[1][0]["wind_type"], pair[1][0]["developer_deal"]),
+            summary_order.sort(key=lambda pair: editorial_priority(pair[1][0]["wind_type"], pair[1][0]["developer_deal"],
+                                                                   prefer_common=True),
                                reverse=True)
         for candidate_number, (event_id, members) in enumerate(summary_order):
             article = members[0]
@@ -411,13 +447,24 @@ class Pipeline:
             if article["developer_deal"]:
                 candidates[-1]["developer_deal"] = True
         candidates.sort(key=lambda c: (c["item"]["primary_category"], c["item"]["source_published_at"], c["item"]["source_url"]))
-        selected = select_public_items(candidates, self.policy, industry=self.profile.industry)
+        retained = previous["payload"]["items"] if addendum else ()
+        selected = select_public_items(candidates, self.policy, industry=self.profile.industry, retained=retained)
+        if addendum:
+            added = selected[len(retained):]
+            if (required_failed or not any(i["representative_article_id"] in extra_ids and i["wind_type"] == "육상" for i in added)
+                    or not any(i["wind_type"] == "공통" for i in added)):
+                raise ValueError("WIND_ADDENDUM_NOT_VERIFIED")
+            rechecked = {c["item"]["representative_article_id"] for c in candidates}
+            candidates = [c for c in previous["candidates"] if c["item"]["representative_article_id"] not in rechecked] + candidates
+            eligible = previous["payload"]["counts"]["eligible_articles"] + 1
         if correction and empty_held_issue(previous["payload"]) and (required_failed or not selected):
             raise ValueError("EMPTY_BRIEFING_STILL_UNVERIFIED")
         deferred_count = sum(not c["approved"] and c["reason"] == "SUMMARY_BUDGET_EXHAUSTED" for c in candidates)
         held_count = sum(not c["approved"] and c["reason"] != "SUMMARY_BUDGET_EXHAUSTED" for c in candidates)
         public = {"schema_version": 1, "issue_id": issue_id, "issue_date": day, "revision": revision, "timezone": "Asia/Seoul", "window_start": start.isoformat(), "window_end": end.isoformat(), "published_at": None, "content_status": "partial" if coverage["partial"] or held_count else "normal" if selected else "no_news", "coverage": coverage, "counts": {"fetched": len(articles), "eligible_articles": eligible, "merged_duplicates": sum(len(m) - 1 for m in groups.values()), "published_topics": len(selected), "held": held_count}, "headline_summary": [item["headline"] for item in selected[:3]], "items": selected}
         public['counts']['deferred'] = deferred_count
+        if addendum:
+            public["counts"]["merged_duplicates"] += previous["payload"]["counts"]["merged_duplicates"]
         if correction:
             public.update(correction_reason=clean(payload["correction_reason"]), corrected_at=utcnow())
         state = "BLOCKED" if required_failed else "READY" if automatic_allowed(self.policy) else "REVIEW_REQUIRED" if candidates else "DRAFT"

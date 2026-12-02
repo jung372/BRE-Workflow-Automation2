@@ -75,8 +75,10 @@ class IndustrySearchTests(unittest.TestCase):
                 config = {"industry": industry, "queries": existing.copy(), "sources": [SOURCE]}
                 PublicCollector(config, transport=object()).collect()
                 queries = search.call_args.args[0]["queries"]
-                onshore = ["육상풍력", "육상풍력 인허가", "육상풍력 입찰", "육상풍력 착공"] if industry == "wind" else []
-                self.assertEqual(queries, [*onshore, f"{sector} 개발사 매각", f"{sector} 개발권 인수", "기존 검색어"])
+                wind_priority = ["육상풍력", "육상풍력 인허가", "육상풍력 입찰", "육상풍력 착공",
+                                 "육상풍력 고정가격계약", "육상풍력 설명회", "풍력 PPA",
+                                 "풍력 전력구매계약"] if industry == "wind" else []
+                self.assertEqual(queries, [*wind_priority, f"{sector} 개발사 매각", f"{sector} 개발권 인수", "기존 검색어"])
                 self.assertEqual(config["queries"], existing)
 
     def test_industry_scope_without_wind_word_and_company_false_positive(self):

@@ -51,12 +51,17 @@ _OFFSHORE_WIND = re.compile(r"해상\s*(?:풍력|변전소)|모노파일|\boffsh
 _FLOATING_WIND = re.compile(r"부유식\s*(?:해상\s*)?풍력|\bfloating\s+(?:offshore\s+)?wind\b", re.I)
 _COMBINED_WIND = re.compile(r"(?:육(?:상)?\s*(?:[·ㆍ・/,&]|및|과|와)\s*해상|"
                             r"해상\s*(?:[·ㆍ・/,&]|및|과|와)\s*육상)\s*풍력")
+_WIND_COMMON_POLICY = re.compile(
+    r"\b(?:RPS|PPA)\b|고정\s*가격\s*계약|전력\s*구매\s*계약|"
+    r"재생(?:에너지|\s*[eE]).{0,20}(?:허가|입찰|계약\s*시장|계통\s*접속)|"
+    r"전기\s*사업.{0,25}(?:설비\s*용량|인허가)", re.I
+)
 OFFSHORE_WIND_TYPES = ("고정식 해상", "부유식 해상")
 
 
-def article_lead(description="", text=""):
+def article_lead(description="", text="", *, sentences=1):
     value = (description or text)[:450]
-    return re.split(r"(?<=[다요])\.\s+|[!?]\s+", value, maxsplit=1)[0]
+    return " ".join(re.split(r"(?<=[다요])\.\s+|[!?]\s+", value, maxsplit=sentences)[:sentences])
 
 
 def classify_wind_type(title, description="", text=""):
@@ -74,8 +79,14 @@ def classify_wind_type(title, description="", text=""):
     return "공통"
 
 
-def editorial_priority(wind_type, is_developer_deal):
-    return wind_type == "육상", bool(is_developer_deal)
+def common_wind_subject(title, description="", text=""):
+    lead = article_lead(description, text, sentences=2)
+    return (industry_relevant(title, lead)
+            or bool(_WIND_COMMON_POLICY.search(title) and industry_relevant("", description + " " + text)))
+
+
+def editorial_priority(wind_type, is_developer_deal, *, prefer_common=False):
+    return wind_type == "육상", bool(is_developer_deal), prefer_common and wind_type == "공통"
 
 
 def representative_order(article):
@@ -160,7 +171,8 @@ def editorial_order(groups, industry="wind"):
             similarity = max((len(title & other) / max(1, min(len(title), len(other))) for other in titles), default=0)
             priority = 4 * industry_relevant(article["title"], industry=industry) - 5 * similarity
             priority -= min(3, used.get(article["source_name"], 0)) * .6
-            return (*editorial_priority(article.get("wind_type"), any(member.get("developer_deal") for member in pair[1])), priority,
+            return (*editorial_priority(article.get("wind_type"), any(member.get("developer_deal") for member in pair[1]),
+                                        prefer_common=True), priority,
                     article["source_published_at"], article["url"])
         pair = max(remaining, key=score)
         remaining.remove(pair); selected.append(pair)

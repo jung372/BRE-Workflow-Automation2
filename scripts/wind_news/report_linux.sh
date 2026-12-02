@@ -4,6 +4,12 @@ set -euo pipefail
 source_root=$(realpath "$1")
 mode=${2:-preview}
 day=${3:-}
+if [[ "$mode" == add-wind ]]; then
+    [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || exit 2
+    [[ "${4:-}" =~ ^[0-9]{1,10}$ && "${5:-}" =~ ^[a-f0-9]{64}(,[a-f0-9]{64}){0,9}$ ]] || exit 2
+    docker exec -i bre-wind-news-news-service-1 python - wind "$day" "$mode" "$4" "$5" < "$source_root/scripts/wind_news/recover_empty_briefing.py"
+    exit
+fi
 if [[ "$mode" == retry-solar-quota ]]; then
     [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || exit 2
     docker exec -i bre-solar-news-solar-news-service-1 python - solar "$day" "$mode" < "$source_root/scripts/wind_news/recover_empty_briefing.py"
