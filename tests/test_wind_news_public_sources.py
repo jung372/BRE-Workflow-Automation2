@@ -45,7 +45,8 @@ class Transport:
 
 class PublicSourceTests(unittest.TestCase):
     def test_collects_older_official_announcement_for_today(self):
-        source = next(s for s in json.loads(Path("config/wind_news_collection.json").read_text())["sources"]
+        config_path = Path(__file__).resolve().parents[1] / "config/wind_news_collection.json"
+        source = next(s for s in json.loads(config_path.read_text(encoding="utf-8"))["sources"]
                       if s["source_id"] == KNREC_SOURCE_ID)
         title = "2026년 하반기 육상풍력 고정가격계약 경쟁입찰 종합설명회 안내"
         notice_list = (f'<div class="table_list"><table><tbody><tr><td class="left">'
