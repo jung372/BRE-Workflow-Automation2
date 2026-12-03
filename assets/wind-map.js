@@ -193,9 +193,10 @@
   }
   function provinceMap(projects, filters) {
     const ns = 'http://www.w3.org/2000/svg';
+    const container = el('div', null, 'wm-province-container');
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', '0 0 650 610');
-    svg.setAttribute('aria-label', '대한민국 시·도 지도와 조회 범위의 발전소 위치');
+    svg.setAttribute('aria-label', projects.length ? '대한민국 시·도 경계와 발전소 위치' : '대한민국 시·도 경계');
     svg.classList.add('wm-province-map');
     const background = document.createElementNS(ns, 'image');
     background.setAttribute('href', 'assets/wind-map-korea.svg');
@@ -218,7 +219,56 @@
       marker.append(title, dot);
       svg.append(marker);
     }
-    return svg;
+    let zoom = 1, centerX = 325, centerY = 305;
+    const zoomIn = el('button', '확대');
+    const zoomOut = el('button', '축소');
+    const reset = el('button', '전국 보기');
+    function updateView() {
+      const width = 650 / zoom, height = 610 / zoom;
+      centerX = Math.max(width / 2, Math.min(650 - width / 2, centerX));
+      centerY = Math.max(height / 2, Math.min(610 - height / 2, centerY));
+      svg.setAttribute('viewBox', `${centerX - width / 2} ${centerY - height / 2} ${width} ${height}`);
+      svg.classList.toggle('wm-pannable', zoom > 1);
+      zoomIn.disabled = zoom === 8;
+      zoomOut.disabled = reset.disabled = zoom === 1;
+    }
+    function changeZoom(factor, anchorX = centerX, anchorY = centerY) {
+      const next = Math.max(1, Math.min(8, zoom * factor));
+      centerX = anchorX + (centerX - anchorX) * zoom / next;
+      centerY = anchorY + (centerY - anchorY) * zoom / next;
+      zoom = next;
+      updateView();
+    }
+    const controls = el('div', null, 'wm-zoom-controls');
+    for (const button of [zoomIn, zoomOut, reset]) button.type = 'button';
+    zoomIn.onclick = () => changeZoom(1.5);
+    zoomOut.onclick = () => changeZoom(1 / 1.5);
+    reset.onclick = () => changeZoom(1 / zoom);
+    controls.append(zoomIn, zoomOut, reset);
+    updateView();
+    svg.addEventListener('wheel', event => {
+      if (!event.deltaY) return;
+      event.preventDefault();
+      const transform = svg.getScreenCTM();
+      if (!transform) return;
+      const anchor = new DOMPoint(event.clientX, event.clientY).matrixTransform(transform.inverse());
+      changeZoom(event.deltaY < 0 ? 1.2 : 1 / 1.2, anchor.x, anchor.y);
+    }, { passive: false });
+    let drag = null;
+    svg.addEventListener('pointerdown', event => {
+      if (zoom === 1 || !event.isPrimary || event.button !== 0 || event.target.closest('a')) return;
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, centerX, centerY, scale: svg.getScreenCTM()?.a };
+      svg.setPointerCapture(event.pointerId);
+    });
+    svg.addEventListener('pointermove', event => {
+      if (drag?.id !== event.pointerId || !drag.scale) return;
+      centerX = drag.centerX - (event.clientX - drag.x) / drag.scale;
+      centerY = drag.centerY - (event.clientY - drag.y) / drag.scale;
+      updateView();
+    });
+    svg.addEventListener('lostpointercapture', () => { drag = null; });
+    container.append(svg, controls);
+    return container;
   }
   async function renderMap(host, projects, filters, ticket) {
     const fallback = provinceMap(projects, filters);
