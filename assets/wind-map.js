@@ -13,7 +13,7 @@
       return raw !== null && raw !== '' && Number.isFinite(value) && value >= min && value <= max ? value : fallback;
     };
     return { region: idOK(params.get('region')) ? params.get('region') : 'KR',
-      scope: Object.hasOwn(SCOPES, params.get('scope')) ? params.get('scope') : 'valid',
+      scope: Object.hasOwn(SCOPES, params.get('scope')) ? params.get('scope') : 'all',
       q: (params.get('q') || '').slice(0, 120), lat: number('lat', 36.1, 32, 40),
       lng: number('lng', 127.8, 124, 132), level: Math.round(number('level', 12, 1, 14)) };
   }
@@ -50,7 +50,7 @@
   }
   function selectProjects(projects, filters, regions) {
     return projects.filter(p => p.permits.some(permit => (filters.scope === 'all' || permit.status === filters.scope) &&
-      permit.allocations.some(a => below(a.region_id, filters.region, regions))));
+      (filters.region === 'KR' || permit.allocations.some(a => below(a.region_id, filters.region, regions)))));
   }
   function searchProjects(projects, query) {
     const q = query.normalize('NFC').toLocaleLowerCase();
@@ -177,12 +177,16 @@
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
     const expanded = content.querySelector('.wm-map-expanded .wm-expand');
-    if (expanded) { event.preventDefault(); expanded.click(); expanded.focus(); }
+    if (expanded) { event.preventDefault(); expanded.click(); }
   });
 
   function mapFrame() {
     const frame = el('div', null, 'wm-map');
     const viewport = el('div', null, 'wm-map-viewport');
+    let returnFocus = null;
+    const toolbar = el('div', null, 'wm-map-toolbar');
+    toolbar.setAttribute('role', 'group');
+    toolbar.setAttribute('aria-label', '지도 조작');
     const toggle = el('button', '지도 크게 보기', 'wm-expand');
     toggle.type = 'button';
     toggle.setAttribute('aria-pressed', 'false');
@@ -190,9 +194,18 @@
       const expanded = frame.classList.toggle('wm-map-expanded');
       toggle.setAttribute('aria-pressed', String(expanded));
       toggle.textContent = expanded ? '지도 닫기' : '지도 크게 보기';
+      if (!expanded) {
+        (returnFocus || toggle).focus({ preventScroll: true });
+        returnFocus = null;
+      }
     };
-    frame.append(viewport, toggle);
-    return { frame, viewport };
+    toolbar.append(toggle);
+    frame.append(toolbar, viewport);
+    return { frame, viewport, toolbar, openFrom(button) {
+      returnFocus = button;
+      toggle.click();
+      toggle.focus({ preventScroll: true });
+    } };
   }
   function loadSDK() {
     if (sdkPromise) return sdkPromise;
@@ -215,7 +228,7 @@
     })();
     return sdkPromise.catch(error => { sdkPromise = null; throw error; });
   }
-  function provinceMap(projects, filters) {
+  function provinceMap(projects, filters, map) {
     const ns = 'http://www.w3.org/2000/svg';
     const container = el('div', null, 'wm-province-container');
     const svg = document.createElementNS(ns, 'svg');
@@ -228,6 +241,7 @@
     background.setAttribute('height', '610');
     const markers = document.createElementNS(ns, 'g');
     svg.append(background, markers);
+    const point = ({ longitude, latitude }) => [(longitude - 124.1) * 80 + 5, (38.85 - latitude) * 95 + 12];
     function setProjects(items) {
       markers.replaceChildren();
       for (const p of items) {
@@ -237,9 +251,10 @@
         const marker = document.createElementNS(ns, 'a');
         marker.setAttribute('href', buildHash(filters, p.project_id));
         marker.setAttribute('aria-label', p.name);
+        const [x, y] = point(p.coordinate);
         const dot = document.createElementNS(ns, 'circle');
-        dot.setAttribute('cx', (longitude - 124.1) * 80 + 5);
-        dot.setAttribute('cy', (38.85 - latitude) * 95 + 12);
+        dot.setAttribute('cx', x);
+        dot.setAttribute('cy', y);
         dot.setAttribute('r', '4.5');
         const title = document.createElementNS(ns, 'title');
         title.textContent = p.name;
@@ -261,8 +276,7 @@
       centerY = Math.max(height / 2, Math.min(610 - height / 2, centerY));
       svg.setAttribute('viewBox', `${centerX - width / 2} ${centerY - height / 2} ${width} ${height}`);
       svg.classList.toggle('wm-pannable', zoom > 1);
-      zoomIn.disabled = zoom === 8;
-      zoomOut.disabled = reset.disabled = zoom === 1;
+      map.updateZoomButtons({ atMinimum: zoom === 1, atMaximum: zoom === 8, isDefault: zoom === 1 });
     }
     function changeZoom(factor, anchorX = centerX, anchorY = centerY) {
       interacted = true;
@@ -274,10 +288,18 @@
     }
     const controls = el('div', null, 'wm-zoom-controls');
     for (const button of [zoomIn, zoomOut, reset]) button.type = 'button';
-    zoomIn.onclick = () => changeZoom(1.5);
-    zoomOut.onclick = () => changeZoom(1 / 1.5);
-    reset.onclick = () => changeZoom(1 / zoom);
+    zoomIn.onclick = () => map.changeLevel(1);
+    zoomOut.onclick = () => map.changeLevel(-1);
+    reset.onclick = () => map.resetView();
+    map.changeLevel = step => changeZoom(1.5 ** step);
+    map.resetView = () => changeZoom(1 / zoom);
+    map.updateZoomButtons = ({ atMinimum, atMaximum, isDefault }) => {
+      zoomIn.disabled = atMaximum;
+      zoomOut.disabled = atMinimum;
+      reset.disabled = isDefault;
+    };
     controls.append(zoomIn, zoomOut, reset);
+    map.toolbar.prepend(controls);
     updateView();
     function zoomAt(factor, clientX, clientY) {
       const transform = svg.getScreenCTM();
@@ -286,7 +308,7 @@
       changeZoom(factor, anchor.x, anchor.y);
     }
     svg.addEventListener('wheel', event => {
-      if (!event.deltaY) return;
+      if (!event.deltaY || (!map.frame.classList.contains('wm-map-expanded') && document.activeElement !== svg)) return;
       event.preventDefault();
       zoomAt(event.deltaY < 0 ? 1.2 : 1 / 1.2, event.clientX, event.clientY);
     }, { passive: false });
@@ -332,10 +354,17 @@
       updateView();
     });
     svg.addEventListener('lostpointercapture', () => { drag = null; });
-    container.append(svg, controls);
-    return { container, setProjects, wasUsed: () => interacted || container.contains(document.activeElement) };
+    container.append(svg);
+    map.centerOn = coordinate => {
+      interacted = true;
+      [centerX, centerY] = point(coordinate);
+      zoom = Math.max(zoom, 4);
+      updateView();
+    };
+    return { container, setProjects, wasUsed: () => interacted || container.contains(document.activeElement) || controls.contains(document.activeElement) };
   }
-  async function renderMap(host, boundary, projects, filters, ticket) {
+  async function renderMap(view, projects, filters, ticket) {
+    const { viewport: host, boundary } = view;
     boundary.setProjects(projects);
     try {
       const maps = await loadSDK();
@@ -344,7 +373,12 @@
       const canvas = el('div', null, 'wm-map-canvas');
       canvas.setAttribute('aria-label', '육상풍력 사업 위치 지도'); host.append(canvas);
       const map = new maps.Map(canvas, { center: new maps.LatLng(filters.lat, filters.lng), level: filters.level });
-      map.addControl(new maps.ZoomControl(), maps.ControlPosition.RIGHT);
+      const defaultCenter = new maps.LatLng(36.1, 127.8);
+      const updateZoomButtons = () => {
+        const level = map.getLevel(), center = map.getCenter();
+        view.updateZoomButtons({ atMinimum: level >= 14, atMaximum: level <= 1,
+          isDefault: level === 12 && Math.abs(center.getLat() - 36.1) < .000001 && Math.abs(center.getLng() - 127.8) < .000001 });
+      };
       const chooser = el('div', null, 'wm-marker-chooser'); chooser.hidden = true; host.append(chooser);
       const markerProjects = new Map();
       const markers = projects.filter(p => p.coordinate).map(p => {
@@ -373,6 +407,7 @@
       maps.event.addListener(clusterer, 'clusterclick', clusterClick);
       const idle = () => {
         if (ticket !== generation) return;
+        updateZoomButtons();
         const center = map.getCenter();
         filters.lat = Number(center.getLat().toFixed(6)); filters.lng = Number(center.getLng().toFixed(6)); filters.level = map.getLevel();
         history.replaceState(null, '', buildHash(filters, activeRoute?.projectId));
@@ -387,6 +422,13 @@
         maps.event.removeListener(clusterer, 'clusterclick', clusterClick);
         clusterer.clear(); markers.forEach(m => m.setMap(null));
       };
+      view.centerOn = ({ latitude, longitude }) => {
+        map.setLevel(Math.min(map.getLevel(), 6));
+        map.setCenter(new maps.LatLng(latitude, longitude));
+      };
+      view.changeLevel = step => map.setLevel(Math.max(1, Math.min(14, map.getLevel() - step)));
+      view.resetView = () => { map.setLevel(12); map.setCenter(defaultCenter); };
+      updateZoomButtons();
       boundary.container.remove();
     } catch (_) {
       if (ticket !== generation) return;
@@ -432,7 +474,7 @@
     const projects = selectProjects(data.index.projects, filters, regions);
     content.append(map.frame);
     content.append(el('p', '지도 숫자는 묶인 사업 마커 수입니다. 행정구역 합계는 지도 이동·확대와 관계없이 유지됩니다. 좌표 미확인 사업은 목록에 포함됩니다.', 'wm-muted'));
-    renderMap(map.viewport, map.boundary, projects, filters, ticket);
+    renderMap(map, projects, filters, ticket);
     const grid = el('div', null, 'wm-grid');
     const regionSection = el('section', null, 'wm-panel'); regionSection.append(el('h2', selected.name + ' 지역별 현황'));
     if (selected.parent_id) regionSection.append(link('← 상위 지역', buildHash({ ...filters, region: selected.parent_id })));
@@ -453,6 +495,17 @@
       const item = el('li'), a = link(p.name, buildHash(filters, p.project_id));
       a.addEventListener('click', () => { scrollY = root.scrollY; });
       item.append(a, el('strong', mw(projectCapacity(p, filters, regions))), el('small', p.coordinate ? p.coordinate.approximate ? '필지 대표점 · 근사' : '근거 확인 위치' : '좌표 미확인'));
+      if (p.coordinate) {
+        const locate = el('button', '지도에서 보기', 'wm-locate');
+        locate.type = 'button';
+        locate.setAttribute('aria-label', p.name + ' 지도에서 보기');
+        locate.onclick = () => {
+          scrollY = root.scrollY;
+          map.openFrom(locate);
+          map.centerOn(p.coordinate);
+        };
+        item.append(locate);
+      }
       list.append(item);
     });
     if (!projects.length) projectSection.append(el('p', '선택한 범위에서 확인된 사업이 없습니다. 자료 미확보 지역은 0 MW로 해석하지 않습니다.', 'wm-muted'));
@@ -575,7 +628,7 @@
     activeRoute = route;
     const filters = readFilters(route.params);
     const map = mapFrame();
-    map.boundary = provinceMap([], filters);
+    map.boundary = provinceMap([], filters, map);
     map.viewport.append(map.boundary.container);
     const status = el('div', null, 'wm-map-status');
     const statusMessage = el('p', '공개 사업 자료를 확인하고 있습니다…', 'wm-warning');
@@ -607,7 +660,7 @@
       if (ticket !== generation) return;
       const unpublished = error instanceof UnpublishedSnapshot;
       statusMessage.textContent = unpublished
-        ? '공개용 사업 데이터 발행 전입니다. 시·도 경계는 확대해 볼 수 있습니다. 사업 검색과 위치 조회는 아래 운영자 지도에서 이용할 수 있습니다.'
+        ? '이 화면에는 시·도 경계가 표시됩니다. 공개 발전소 위치와 사업 검색은 승인된 데이터가 발행되면 열립니다.'
         : '공개 발전사업 자료를 불러오지 못했습니다. 잠시 후 다시 시도하세요.';
       if (!unpublished) {
         const retry = el('button', '다시 불러오기'); retry.type = 'button'; retry.onclick = () => api.activate(route, true);

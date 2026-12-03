@@ -45,7 +45,7 @@ test('filters and viewport round trip through detail and back',()=>{
 });
 test('invalid filter values use bounded defaults',()=>{
   const f=W.readFilters(new URLSearchParams('region=../x&scope=__proto__&lat=999&lng=0&level=-1'));
-  assert.equal(f.region,'KR');assert.equal(f.scope,'valid');assert.equal(f.lat,36.1);assert.equal(f.level,12);
+  assert.equal(f.region,'KR');assert.equal(f.scope,'all');assert.equal(f.lat,36.1);assert.equal(f.level,12);
 });
 test('unknown capacity is distinct from confirmed zero',()=>{
   assert.equal(W.mw(null),'미확인');assert.equal(W.mw(0),'0 MW');assert.equal(W.mw(60000000),'60 MW');
@@ -61,6 +61,12 @@ test('cross-region permit appears once and missing coordinates do not remove it'
   assert.equal(W.projectCapacity(projects[0],{region:'47',scope:'valid'},regions),60000000);
   assert.equal(W.projectCapacity(projects[0],{region:'47130',scope:'valid'},regions),35000000);
   assert.equal(W.selectProjects(projects,{region:'47',scope:'review'},regions).length,0);
+});
+test('the national list includes permits awaiting allocation and approval',()=>{
+  const pending = { name:'미배분', permits:[{status:'approved_pending', allocations:[]}] };
+  assert.deepEqual(W.selectProjects([pending],W.readFilters(),regions),[pending]);
+  assert.deepEqual(W.selectProjects([pending],{region:'47',scope:'all'},regions),[]);
+  assert.deepEqual(W.selectProjects([pending],{region:'KR',scope:'valid'},regions),[]);
 });
 test('viewport changes cannot change regional membership or amounts',()=>{
   const a={region:'47',scope:'valid',lat:35,lng:129,level:5},b={...a,lat:38,lng:125,level:12};
@@ -99,6 +105,10 @@ test('detail failure switches whole version instead of mixing current totals wit
 test('temporary pointer failure preserves in-memory last good version',async()=>{
   const f=fixture(version('1'.repeat(24)));await f.loader.load();f.fail();
   assert.equal((await f.loader.load()).stale,true);
+});
+test('unpublished pointer is distinguished from a temporary server error',async()=>{
+  await assert.rejects(W.createLoader(async()=>({ok:false,status:404}),webcrypto).load(),/아직 게시되지/);
+  await assert.rejects(W.createLoader(async()=>({ok:false,status:503}),webcrypto).load(),/불러올 수 없습니다/);
 });
 test('mixed-version body cannot pass a valid file hash',async()=>{
   const v=version('1'.repeat(24));
