@@ -34,7 +34,7 @@ body:has(.wm-map-expanded) { overflow:hidden; }
 .wm-province-map.wm-pannable { touch-action:none; cursor:grab; }
 .wm-map-expanded .wm-province-map { touch-action:none; }
 .wm-province-map.wm-pannable:active { cursor:grabbing; }
-.wm-zoom-controls { position:absolute; top:10px; right:10px; display:flex; flex-direction:column; gap:5px; }
+.wm-zoom-controls { position:absolute; top:10px; right:10px; display:flex; flex-direction:column; gap:5px; z-index:11; }
 #windMapPage .wm-zoom-controls button { min-height:34px; padding:5px 9px; font-size:12px; }
 #windMapPage .wm-zoom-controls button:disabled { opacity:.55; cursor:default; }
 .wm-province-map a { cursor:pointer; }

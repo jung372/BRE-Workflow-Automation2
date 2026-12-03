@@ -553,7 +553,14 @@
     const filters = readFilters(route.params);
     const { frame: baseMap, viewport } = mapFrame();
     viewport.append(provinceMap([], filters));
-    content.replaceChildren(el('h1', '풍력대동여지도'), baseMap, el('p', '공개 사업 자료를 확인하고 있습니다…', 'wm-muted'));
+    const status = el('div', null, 'wm-map-status');
+    const statusMessage = el('p', '공개 사업 자료를 확인하고 있습니다…', 'wm-warning');
+    const localMap = link('운영 PC에서 발전소 지도 열기', 'http://127.0.0.1:8974/');
+    localMap.target = '_blank'; localMap.rel = 'noopener noreferrer';
+    const operator = el('p', null, 'wm-muted');
+    operator.append(localMap, ' · 지도 서버를 실행한 PC에서 사업 검색, 위치, 허가 이력을 확인할 수 있습니다.');
+    status.append(statusMessage, operator);
+    content.replaceChildren(el('h1', '풍력대동여지도'), status, baseMap);
     try {
       if (!state || force) state = await loader.load();
       if (ticket !== generation) return;
@@ -572,15 +579,13 @@
     } catch (error) {
       if (ticket !== generation) return;
       const unpublished = error instanceof UnpublishedSnapshot;
-      content.replaceChildren(el('h1', '풍력대동여지도'),
-        el('p', unpublished ? '공개용 사업 데이터 발행 전입니다. 지금은 시·도 경계를 확대해 볼 수 있습니다.' : '공개 발전사업 자료를 불러오지 못했습니다. 잠시 후 다시 시도하세요.', 'wm-warning'));
+      statusMessage.textContent = unpublished
+        ? '공개용 사업 데이터 발행 전입니다. 공개 지도에서 시·도 경계를 살펴볼 수 있습니다.'
+        : '공개 발전사업 자료를 불러오지 못했습니다. 잠시 후 다시 시도하세요.';
       if (!unpublished) {
-        const retry = el('button', '다시 불러오기'); retry.type = 'button'; retry.onclick = () => api.activate(route, true); content.append(retry);
+        const retry = el('button', '다시 불러오기'); retry.type = 'button'; retry.onclick = () => api.activate(route, true);
+        status.insertBefore(retry, operator);
       }
-      const localMap = link('운영 PC에서 비공개 지도 열기', 'http://127.0.0.1:8974/');
-      localMap.target = '_blank'; localMap.rel = 'noopener noreferrer';
-      const operator = el('p'); operator.append(localMap, ' · 지도 서버를 실행한 PC에서 이용할 수 있습니다.');
-      content.append(operator, baseMap);
     }
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
