@@ -67,6 +67,7 @@
   function relativeOK(path) {
     return /^(regions|index)\.json$/.test(path) || /^projects\/[A-Za-z0-9_-]{1,100}\.json$/.test(path);
   }
+  class UnpublishedSnapshot extends Error {}
   async function verifyBytes(bytes, expected, crypto = root.crypto) {
     if (!/^[a-f0-9]{64}$/.test(expected || '') || !crypto?.subtle) throw new Error('자료 검증 기능을 사용할 수 없습니다.');
     const actual = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('');
@@ -78,6 +79,9 @@
       const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 15000);
       try {
         const response = await fetcher(path, { cache: 'no-store', signal: abort.signal });
+        if (path === PREFIX + 'current.json' && response.status === 404) {
+          throw new UnpublishedSnapshot('공개 발전사업 자료가 아직 게시되지 않았습니다.');
+        }
         if (!response.ok) throw new Error('검증된 자료를 아직 불러올 수 없습니다.');
         const bytes = new Uint8Array(await response.arrayBuffer());
         if (bytes.byteLength > 30000000) throw new Error('자료 크기를 확인해야 합니다.');
@@ -170,6 +174,26 @@
   const content = document.getElementById('windMapContent');
   const loader = createLoader();
   let state = null, generation = 0, activeRoute = null, scrollY = 0, sdkPromise = null, lastRouteHash = null, cleanupMap = () => {};
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const expanded = content.querySelector('.wm-map-expanded .wm-expand');
+    if (expanded) { event.preventDefault(); expanded.click(); expanded.focus(); }
+  });
+
+  function mapFrame() {
+    const frame = el('div', null, 'wm-map');
+    const viewport = el('div', null, 'wm-map-viewport');
+    const toggle = el('button', '지도 크게 보기', 'wm-expand');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-pressed', 'false');
+    toggle.onclick = () => {
+      const expanded = frame.classList.toggle('wm-map-expanded');
+      toggle.setAttribute('aria-pressed', String(expanded));
+      toggle.textContent = expanded ? '지도 닫기' : '지도 크게 보기';
+    };
+    frame.append(viewport, toggle);
+    return { frame, viewport };
+  }
   function loadSDK() {
     if (sdkPromise) return sdkPromise;
     sdkPromise = (async () => {
@@ -314,7 +338,10 @@
         lastRouteHash = location.hash;
       };
       maps.event.addListener(map, 'idle', idle);
+      const resize = new ResizeObserver(() => map.relayout());
+      resize.observe(canvas);
       cleanupMap = () => {
+        resize.disconnect();
         maps.event.removeListener(map, 'idle', idle);
         maps.event.removeListener(clusterer, 'clusterclick', clusterClick);
         clusterer.clear(); markers.forEach(m => m.setMap(null));
@@ -362,9 +389,9 @@
     content.append(el('p', (COVERAGE[row?.coverage] || '자료 미확보') + ' · 선택 상태의 하위 지역 미배분 ' + mw(row?.unallocated_w) +
       ' · 검토 대기 ' + data.regions.pending_count + '건', 'wm-coverage'));
     const projects = selectProjects(data.index.projects, filters, regions);
-    const mapShell = el('div', null, 'wm-map'); content.append(mapShell);
+    const { frame, viewport } = mapFrame(); content.append(frame);
     content.append(el('p', '지도 숫자는 묶인 사업 마커 수입니다. 행정구역 합계는 지도 이동·확대와 관계없이 유지됩니다. 좌표 미확인 사업은 목록에 포함됩니다.', 'wm-muted'));
-    renderMap(mapShell, projects, filters, ticket);
+    renderMap(viewport, projects, filters, ticket);
     const grid = el('div', null, 'wm-grid');
     const regionSection = el('section', null, 'wm-panel'); regionSection.append(el('h2', selected.name + ' 지역별 현황'));
     if (selected.parent_id) regionSection.append(link('← 상위 지역', buildHash({ ...filters, region: selected.parent_id })));
@@ -492,6 +519,7 @@
   api.activate = async function (route, force) {
     if (route.page !== 'wind-map') {
       ++generation; cleanupMap(); cleanupMap = () => {}; lastRouteHash = null;
+      content.querySelector('.wm-map-expanded .wm-expand')?.click();
       document.body.classList.remove('wm-dialog-open');
       const sidebar = document.querySelector('.site-sidebar'); if (sidebar) sidebar.inert = false;
       return;
@@ -505,8 +533,8 @@
     if (!activeRoute?.projectId && route.projectId) scrollY = root.scrollY;
     activeRoute = route;
     const filters = readFilters(route.params);
-    const baseMap = el('div', null, 'wm-map');
-    baseMap.append(provinceMap([], filters));
+    const { frame: baseMap, viewport } = mapFrame();
+    viewport.append(provinceMap([], filters));
     content.replaceChildren(el('h1', '풍력대동여지도'), baseMap, el('p', '공개 사업 자료를 확인하고 있습니다…', 'wm-muted'));
     try {
       if (!state || force) state = await loader.load();
@@ -523,11 +551,14 @@
         const box = el('div', null, 'wm-warning'); box.append(el('p', detailError), link('사업 목록으로 돌아가기', buildHash(filters))); content.prepend(box);
       }
       if (returning) requestAnimationFrame(() => root.scrollTo(0, scrollY));
-    } catch (_) {
+    } catch (error) {
       if (ticket !== generation) return;
+      const unpublished = error instanceof UnpublishedSnapshot;
       content.replaceChildren(el('h1', '풍력대동여지도'), baseMap,
-        el('p', '공개 사업 자료를 불러올 수 없어 시·도 경계만 표시합니다. 사업 위치와 허가 현황은 공개 자료가 연결되면 조회할 수 있습니다.', 'wm-muted'));
-      const retry = el('button', '다시 불러오기'); retry.type = 'button'; retry.onclick = () => api.activate(route, true); content.append(retry);
+        el('p', unpublished ? error.message : '공개 발전사업 자료를 불러오지 못했습니다. 잠시 후 다시 시도하세요.', 'wm-warning'));
+      if (!unpublished) {
+        const retry = el('button', '다시 불러오기'); retry.type = 'button'; retry.onclick = () => api.activate(route, true); content.append(retry);
+      }
       const localMap = link('운영 PC에서 비공개 지도 열기', 'http://127.0.0.1:8974/');
       localMap.target = '_blank'; localMap.rel = 'noopener noreferrer';
       const operator = el('p'); operator.append(localMap, ' · 지도 서버를 실행한 PC에서 이용할 수 있습니다.');
