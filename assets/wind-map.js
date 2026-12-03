@@ -270,15 +270,33 @@
     reset.onclick = () => changeZoom(1 / zoom);
     controls.append(zoomIn, zoomOut, reset);
     updateView();
+    function zoomAt(factor, clientX, clientY) {
+      const transform = svg.getScreenCTM();
+      if (!transform) return;
+      const anchor = new DOMPoint(clientX, clientY).matrixTransform(transform.inverse());
+      changeZoom(factor, anchor.x, anchor.y);
+    }
     svg.addEventListener('wheel', event => {
       if (!event.deltaY) return;
       event.preventDefault();
-      const transform = svg.getScreenCTM();
-      if (!transform) return;
-      const anchor = new DOMPoint(event.clientX, event.clientY).matrixTransform(transform.inverse());
-      changeZoom(event.deltaY < 0 ? 1.2 : 1 / 1.2, anchor.x, anchor.y);
+      zoomAt(event.deltaY < 0 ? 1.2 : 1 / 1.2, event.clientX, event.clientY);
     }, { passive: false });
     let drag = null;
+    let pinchDistance = 0;
+    function pinch(event) {
+      if (event.touches.length !== 2) { pinchDistance = 0; return; }
+      event.preventDefault();
+      drag = null;
+      const first = event.touches[0], second = event.touches[1];
+      const distance = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+      if (distance && pinchDistance) {
+        zoomAt(distance / pinchDistance, (first.clientX + second.clientX) / 2, (first.clientY + second.clientY) / 2);
+      }
+      pinchDistance = distance;
+    }
+    for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+      svg.addEventListener(type, pinch, { passive: false });
+    }
     svg.addEventListener('pointerdown', event => {
       if (zoom === 1 || !event.isPrimary || event.button !== 0 || event.target.closest('a')) return;
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY, centerX, centerY, scale: svg.getScreenCTM()?.a };
@@ -554,15 +572,15 @@
     } catch (error) {
       if (ticket !== generation) return;
       const unpublished = error instanceof UnpublishedSnapshot;
-      content.replaceChildren(el('h1', '풍력대동여지도'), baseMap,
-        el('p', unpublished ? error.message : '공개 발전사업 자료를 불러오지 못했습니다. 잠시 후 다시 시도하세요.', 'wm-warning'));
+      content.replaceChildren(el('h1', '풍력대동여지도'),
+        el('p', unpublished ? '공개용 사업 데이터 발행 전입니다. 지금은 시·도 경계를 확대해 볼 수 있습니다.' : '공개 발전사업 자료를 불러오지 못했습니다. 잠시 후 다시 시도하세요.', 'wm-warning'));
       if (!unpublished) {
         const retry = el('button', '다시 불러오기'); retry.type = 'button'; retry.onclick = () => api.activate(route, true); content.append(retry);
       }
       const localMap = link('운영 PC에서 비공개 지도 열기', 'http://127.0.0.1:8974/');
       localMap.target = '_blank'; localMap.rel = 'noopener noreferrer';
       const operator = el('p'); operator.append(localMap, ' · 지도 서버를 실행한 PC에서 이용할 수 있습니다.');
-      content.append(operator);
+      content.append(operator, baseMap);
     }
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
