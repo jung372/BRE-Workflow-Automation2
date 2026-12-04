@@ -1,6 +1,7 @@
 (function (root) {
   'use strict';
   const PREFIX = 'data/wind-map/';
+  const BOUNDARY_URL = 'assets/wind-map-korea.svg?v=2';
   const SCOPES = { valid: '확인된 유효 EBL', review: '유효성 확인 중', approved_pending: '가결 · 허가일 미확인', cancelled: '취소·승계 종료', all: '전체 상태' };
   const COVERAGE = { complete: '관할 전체 확인', central_only: '3 MW 초과 대장 중심', partial: '일부 자료 확인', not_collected: '자료 미확보' };
   const TYPES = { construction_plan: '공사계획인가', environment: '환경영향평가', development: '개발행위허가', construction: '착공', inspection: '사용전검사', completion: '준공' };
@@ -221,7 +222,8 @@
     toolbar.setAttribute('role', 'group');
     toolbar.setAttribute('aria-label', '지도 조작');
     const actions = el('div', null, 'wm-map-actions');
-    const operatorLink = operatorMapLink('운영 지도에서 발전소 찾기 ↗');
+    const operatorLink = operatorMapLink('발전소 지도 열기 ↗');
+    operatorLink.setAttribute('aria-describedby', 'wm-map-status-message');
     const toggle = el('button', '지도 크게 보기', 'wm-expand');
     toggle.type = 'button';
     toggle.setAttribute('aria-pressed', 'false');
@@ -255,10 +257,11 @@
       view.boundary.updateProjectLinks();
     }
     toggle.onclick = () => changeExpanded(!frame.classList.contains('wm-map-expanded'));
-    const mapHelp = el('span', '휠 또는 두 손가락으로 확대하고, 확대 후 끌어서 이동하세요.', 'wm-map-help');
+    const mapHelp = el('span', '시·도를 눌러 확대하거나 휠·두 손가락으로 조절하세요.', 'wm-map-help');
     mapHelp.id = 'wm-map-help';
     const status = el('div', null, 'wm-map-status');
     const statusMessage = el('p', null, 'wm-map-status-message');
+    statusMessage.id = 'wm-map-status-message';
     statusMessage.setAttribute('role', 'status');
     const retry = el('button', '공개 자료 다시 확인'); retry.type = 'button'; retry.hidden = true;
     status.append(statusMessage, retry);
@@ -295,6 +298,21 @@
     })();
     return sdkPromise.catch(error => { sdkPromise = null; throw error; });
   }
+  let boundarySource;
+  function loadBoundarySource() {
+    if (!boundarySource) boundarySource = (async () => {
+      const response = await fetch(BOUNDARY_URL);
+      if (!response.ok) throw new Error('시·도 경계를 불러올 수 없습니다.');
+      const document = new DOMParser().parseFromString(await response.text(), 'image/svg+xml');
+      const paths = [...document.querySelectorAll('svg > path[data-province][d]')];
+      const names = new Set(paths.map(path => path.getAttribute('data-province')));
+      if (paths.length !== PROVINCE_EXTENTS.length || !PROVINCE_EXTENTS.every(([name]) => names.has(name))) {
+        throw new Error('시·도 경계 목록이 일치하지 않습니다.');
+      }
+      return { paths, labels: document.querySelectorAll('svg > text') };
+    })().catch(() => { boundarySource = null; return null; });
+    return boundarySource;
+  }
   function provinceMap(projects, filters, map) {
     const ns = 'http://www.w3.org/2000/svg';
     const container = el('div', null, 'wm-province-container');
@@ -304,11 +322,12 @@
     svg.setAttribute('aria-describedby', 'wm-map-help');
     svg.classList.add('wm-province-map');
     const background = document.createElementNS(ns, 'image');
-    background.setAttribute('href', 'assets/wind-map-korea.svg');
+    background.setAttribute('href', BOUNDARY_URL);
     background.setAttribute('width', '650');
     background.setAttribute('height', '610');
+    const boundaries = document.createElementNS(ns, 'g');
     const markers = document.createElementNS(ns, 'g');
-    svg.append(background, markers);
+    svg.append(background, boundaries, markers);
     const point = ({ longitude, latitude }) => [(longitude - 124.1) * 80 + 5, (38.85 - latitude) * 95 + 12];
     function setProjects(items) {
       markers.replaceChildren();
@@ -343,9 +362,10 @@
     province.setAttribute('aria-label', '시·도로 이동');
     province.append(new Option('시·도로 이동', ''));
     for (const [name] of PROVINCE_EXTENTS) province.append(new Option(name, name));
-    province.onchange = () => {
-      const extent = PROVINCE_EXTENTS.find(([name]) => name === province.value);
-      if (!extent) { map.resetView(); return; }
+    function selectProvince(name) {
+      const extent = PROVINCE_EXTENTS.find(([candidate]) => candidate === name);
+      if (!extent) return;
+      province.value = name;
       const [, left, top, right, bottom] = extent;
       interacted = true;
       zoom = Math.min(8, 650 / (right - left + 52), 610 / (bottom - top + 52));
@@ -353,7 +373,8 @@
       centerY = (top + bottom) / 2;
       updateView();
       saveView();
-    };
+    }
+    province.onchange = () => province.value ? selectProvince(province.value) : map.resetView();
     function updateView() {
       const width = 650 / zoom, height = 610 / zoom;
       centerX = Math.max(width / 2, Math.min(650 - width / 2, centerX));
@@ -361,6 +382,12 @@
       svg.setAttribute('viewBox', `${centerX - width / 2} ${centerY - height / 2} ${width} ${height}`);
       svg.classList.toggle('wm-pannable', zoom > 1);
       map.updateZoomButtons({ atMinimum: zoom === 1, atMaximum: zoom === 8, isDefault: zoom === 1 });
+      highlightProvince();
+    }
+    function highlightProvince() {
+      for (const boundary of boundaries.querySelectorAll('[data-province]')) {
+        boundary.classList.toggle('wm-province-selected', boundary.dataset.province === province.value);
+      }
     }
     function saveView() {
       const parameters = {
@@ -412,7 +439,7 @@
       wheelTimer = setTimeout(saveView, 160);
     }, { passive: false });
     svg.addEventListener('dblclick', event => {
-      if (event.target.closest('a')) return;
+      if (event.target.closest('a,[data-province]')) return;
       zoomAt(1.5, event.clientX, event.clientY);
       saveView();
     });
@@ -433,6 +460,7 @@
     });
     let drag = null;
     let pinchDistance = 0;
+    let suppressProvinceClick = false;
     function pinch(event) {
       if (event.touches.length !== 2) {
         if (pinchDistance) saveView();
@@ -441,6 +469,7 @@
       }
       event.preventDefault();
       drag = null;
+      suppressProvinceClick = true;
       const first = event.touches[0], second = event.touches[1];
       const distance = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
       if (distance && pinchDistance) {
@@ -452,19 +481,51 @@
       svg.addEventListener(type, pinch, { passive: false });
     }
     svg.addEventListener('pointerdown', event => {
-      if (zoom === 1 || !event.isPrimary || event.button !== 0 || event.target.closest('a')) return;
+      if (!event.isPrimary || event.button !== 0) return;
+      suppressProvinceClick = false;
+      if (zoom === 1 || event.target.closest('a')) return;
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY, centerX, centerY, scale: svg.getScreenCTM()?.a };
-      svg.setPointerCapture(event.pointerId);
     });
     svg.addEventListener('pointermove', event => {
       if (drag?.id !== event.pointerId || !drag.scale) return;
+      if (!suppressProvinceClick) {
+        if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
+        suppressProvinceClick = true;
+        svg.setPointerCapture(event.pointerId);
+      }
       centerX = drag.centerX - (event.clientX - drag.x) / drag.scale;
       centerY = drag.centerY - (event.clientY - drag.y) / drag.scale;
       updateView();
     });
-    svg.addEventListener('lostpointercapture', () => {
-      if (drag) saveView();
+    function endDrag() {
+      if (drag && suppressProvinceClick) saveView();
       drag = null;
+    }
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave']) svg.addEventListener(type, endDrag);
+    boundaries.addEventListener('click', event => {
+      const name = event.target.dataset.province;
+      if (name && !suppressProvinceClick) selectProvince(name);
+    });
+    loadBoundarySource().then(source => {
+      if (!source) return;
+      for (const original of source.paths) {
+        const path = document.createElementNS(ns, 'path');
+        path.dataset.province = original.getAttribute('data-province');
+        path.setAttribute('d', original.getAttribute('d'));
+        const title = document.createElementNS(ns, 'title');
+        title.textContent = path.dataset.province;
+        path.append(title);
+        boundaries.append(path);
+      }
+      for (const original of source.labels) {
+        const label = document.createElementNS(ns, 'text');
+        label.classList.add('wm-province-label');
+        for (const key of ['x', 'y']) label.setAttribute(key, original.getAttribute(key));
+        label.textContent = original.textContent;
+        boundaries.append(label);
+      }
+      background.remove();
+      highlightProvince();
     });
     container.append(svg);
     map.centerOn = coordinate => {
@@ -786,7 +847,7 @@
         if (ticket !== generation) return;
         const unpublished = error instanceof UnpublishedSnapshot;
         statusMessage.textContent = unpublished
-          ? '시·도 경계를 보고 있는 중입니다. 발전소 검색과 위치 핀은 운영 PC에서 운영 지도를 열면 표시됩니다.'
+          ? '공개 발전소 데이터는 발행 전입니다. 이 화면에서 시·도 경계를 볼 수 있습니다. 발전소 검색과 위치 핀은 운영 PC의 지도에서 확인할 수 있습니다.'
           : '공개 발전소 자료 연결에 문제가 있습니다. 운영 PC에서 운영 지도를 바로 열 수 있습니다.';
         map.frame.classList.toggle('wm-no-public-data', unpublished);
         retry.disabled = false;
