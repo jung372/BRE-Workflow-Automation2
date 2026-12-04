@@ -196,6 +196,11 @@
     const toolbar = el('div', null, 'wm-map-toolbar');
     toolbar.setAttribute('role', 'group');
     toolbar.setAttribute('aria-label', '지도 조작');
+    const actions = el('div', null, 'wm-map-actions');
+    const operatorLink = link('운영 PC에서 발전소 검색 ↗', 'http://127.0.0.1:8974/');
+    operatorLink.className = 'wm-operator-link';
+    operatorLink.target = '_blank';
+    operatorLink.rel = 'noopener noreferrer';
     const toggle = el('button', '지도 크게 보기', 'wm-expand');
     toggle.type = 'button';
     toggle.setAttribute('aria-pressed', 'false');
@@ -210,9 +215,10 @@
     };
     const mapHelp = el('span', '휠 또는 두 손가락으로 확대하고, 확대 후 끌어서 이동하세요.', 'wm-map-help');
     mapHelp.id = 'wm-map-help';
-    toolbar.append(mapHelp, toggle);
+    actions.append(toggle, operatorLink);
+    toolbar.append(actions, mapHelp);
     frame.append(toolbar, viewport);
-    return { frame, viewport, toolbar, openFrom(button) {
+    return { frame, viewport, toolbar, mapHelp, operatorLink, openFrom(button) {
       returnFocus = button;
       toggle.click();
       toggle.focus({ preventScroll: true });
@@ -326,7 +332,7 @@
       if (isDefault) province.value = '';
     };
     controls.append(zoomIn, zoomOut, reset, province);
-    map.toolbar.prepend(controls);
+    map.toolbar.insertBefore(controls, map.mapHelp);
     updateView();
     function zoomAt(factor, clientX, clientY) {
       const transform = svg.getScreenCTM();
@@ -690,6 +696,7 @@
       const focused = map.frame.contains(document.activeElement) ? document.activeElement : null;
       content.replaceChildren();
       renderOverview(state, filters, ticket, map);
+      map.operatorLink.hidden = true;
       focused?.focus({ preventScroll: true });
       if (detail) renderDetail(detail, filters);
       else if (detailError) {
@@ -700,19 +707,11 @@
       if (ticket !== generation) return;
       const unpublished = error instanceof UnpublishedSnapshot;
       statusMessage.textContent = unpublished
-        ? '공개 발전소 자료가 아직 게시되지 않았습니다. 이 화면에서는 시·도 경계를 찾아볼 수 있습니다.'
-        : '공개 발전사업 자료를 불러오지 못했습니다. 잠시 후 다시 시도하세요.';
-      if (!unpublished) {
-        const retry = el('button', '다시 불러오기'); retry.type = 'button';
-        retry.onclick = () => api.activate(route, true);
-        status.append(retry);
-      }
-      const localMap = link('발전소 검색·위치·허가 이력 보기 ↗', 'http://127.0.0.1:8974/');
-      localMap.className = 'wm-operator-link';
-      localMap.target = '_blank'; localMap.rel = 'noopener noreferrer';
-      const operator = el('div', null, 'wm-operator-access');
-      operator.append(localMap, el('small', '비공개 운영 지도 · 지도 서버를 실행한 PC에서 열립니다.'));
-      status.append(operator);
+        ? '공개 발전소 자료 게시 전입니다. 지도 서버를 실행한 PC에서는 발전소 위치와 허가 이력을 조회할 수 있습니다.'
+        : '공개 발전소 자료를 불러오지 못했습니다. 운영 PC의 지도는 별도로 열 수 있습니다.';
+      const retry = el('button', '공개 자료 다시 확인'); retry.type = 'button';
+      retry.onclick = () => api.activate(route, true);
+      status.append(retry);
     }
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
