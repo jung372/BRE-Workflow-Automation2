@@ -880,7 +880,7 @@
         if (ticket !== generation) return;
         const unpublished = error instanceof UnpublishedSnapshot;
         statusMessage.textContent = unpublished
-          ? '공개 발전소 자료 발행 전입니다. 지도 서버가 실행 중인 PC에서는 발전소 검색을 새 탭에서 열 수 있습니다.'
+          ? '공개 발전소 자료 발행 전입니다.'
           : '공개 발전소 자료를 불러오지 못했습니다. 시·도 지도는 계속 사용할 수 있습니다.';
         map.frame.classList.toggle('wm-no-public-data', unpublished);
         retry.disabled = false;

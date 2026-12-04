@@ -102,11 +102,18 @@ body:has(.wm-map-expanded) { overflow:hidden; }
 @media(max-height:480px) and (orientation:landscape) {
   .wm-map:not(.wm-map-expanded) { height:auto; }
   .wm-map:not(.wm-map-expanded) .wm-map-viewport { min-height:0; height:clamp(96px, calc(100vh - 140px), 240px); }
+  .wm-map.wm-map-expanded { grid-template-rows:auto minmax(0,1fr); }
   .wm-map.wm-map-expanded .wm-map-help { display:none; }
   .wm-map.wm-map-expanded .wm-map-toolbar { padding:4px 8px; justify-content:flex-start; gap:4px 8px; }
-  .wm-map.wm-map-expanded .wm-zoom-controls { gap:4px; }
-  #windMapPage .wm-map-expanded .wm-zoom-controls select { width:108px; }
-  #windMapPage .wm-map-expanded .wm-map-status-message { font-size:12px; }
+  .wm-map.wm-map-expanded .wm-map-actions, .wm-map.wm-map-expanded .wm-zoom-controls { width:auto; gap:4px; }
+  #windMapPage .wm-map-expanded :is(.wm-expand,.wm-operator-link,.wm-zoom-controls button) { padding-inline:4px; }
+  #windMapPage .wm-map-expanded .wm-zoom-controls select { width:94px; }
+  .wm-map.wm-map-expanded .wm-map-status {
+    position:absolute; right:4px; bottom:4px; z-index:1; max-width:calc(100% - 8px);
+    padding:3px 6px; border:1px solid #cbdcdd; border-radius:6px; pointer-events:none;
+  }
+  .wm-map.wm-map-expanded .wm-map-status button { pointer-events:auto; }
+  #windMapPage .wm-map-expanded .wm-map-status-message { flex:0 1 auto; font-size:12px; }
 }
 @media(max-width:600px) { #windMapPage { padding:16px; border-radius:10px; } #windMapPage h1 { font-size:27px; } .wm-stat { padding:13px; } .wm-stat strong { font-size:21px; } .wm-detail { padding:20px; } .wm-detail dl { grid-template-columns:1fr; gap:5px; } .wm-detail dd { margin-bottom:10px; } .wm-filters { gap:8px; } .wm-filters select { max-width:100%; } }
 body.wm-dialog-open { overflow:hidden; }
