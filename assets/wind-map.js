@@ -199,7 +199,9 @@
         returnFocus = null;
       }
     };
-    toolbar.append(toggle);
+    const mapHelp = el('span', '휠 또는 두 손가락으로 확대·축소', 'wm-map-help');
+    mapHelp.id = 'wm-map-help';
+    toolbar.append(mapHelp, toggle);
     frame.append(toolbar, viewport);
     return { frame, viewport, toolbar, openFrom(button) {
       returnFocus = button;
@@ -234,6 +236,7 @@
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', '0 0 650 610');
     svg.setAttribute('tabindex', '0');
+    svg.setAttribute('aria-describedby', 'wm-map-help');
     svg.classList.add('wm-province-map');
     const background = document.createElementNS(ns, 'image');
     background.setAttribute('href', 'assets/wind-map-korea.svg');
@@ -308,9 +311,11 @@
       changeZoom(factor, anchor.x, anchor.y);
     }
     svg.addEventListener('wheel', event => {
-      if (!event.deltaY || (!map.frame.classList.contains('wm-map-expanded') && document.activeElement !== svg)) return;
+      if (!event.deltaY) return;
+      const zoomingIn = event.deltaY < 0;
+      if (!map.frame.classList.contains('wm-map-expanded') && (zoomingIn ? zoom === 8 : zoom === 1)) return;
       event.preventDefault();
-      zoomAt(event.deltaY < 0 ? 1.2 : 1 / 1.2, event.clientX, event.clientY);
+      zoomAt(zoomingIn ? 1.2 : 1 / 1.2, event.clientX, event.clientY);
     }, { passive: false });
     svg.addEventListener('keydown', event => {
       if (event.target !== svg || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -660,7 +665,7 @@
       if (ticket !== generation) return;
       const unpublished = error instanceof UnpublishedSnapshot;
       statusMessage.textContent = unpublished
-        ? '이 화면에는 시·도 경계가 표시됩니다. 공개 발전소 위치와 사업 검색은 승인된 데이터가 발행되면 열립니다.'
+        ? '공개 사업 자료는 발행 검토 중입니다. 발전소 위치와 사업 검색은 아래 운영 PC 지도에서 이용할 수 있습니다.'
         : '공개 발전사업 자료를 불러오지 못했습니다. 잠시 후 다시 시도하세요.';
       if (!unpublished) {
         const retry = el('button', '다시 불러오기'); retry.type = 'button'; retry.onclick = () => api.activate(route, true);
