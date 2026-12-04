@@ -197,7 +197,7 @@
     toolbar.setAttribute('role', 'group');
     toolbar.setAttribute('aria-label', '지도 조작');
     const actions = el('div', null, 'wm-map-actions');
-    const operatorLink = link('발전소 지도 열기 (운영 PC) ↗', 'http://127.0.0.1:8974/#map-view');
+    const operatorLink = link('운영 PC에서 발전소 검색 ↗', 'http://127.0.0.1:8974/#map-view');
     operatorLink.className = 'wm-operator-link';
     operatorLink.target = '_blank';
     operatorLink.rel = 'noopener noreferrer';
@@ -215,10 +215,11 @@
     };
     const mapHelp = el('span', '휠 또는 두 손가락으로 확대하고, 확대 후 끌어서 이동하세요.', 'wm-map-help');
     mapHelp.id = 'wm-map-help';
+    const expandedStatus = el('p', null, 'wm-expanded-status');
     actions.append(toggle, operatorLink);
-    toolbar.append(actions, mapHelp);
+    toolbar.append(actions, mapHelp, expandedStatus);
     frame.append(toolbar, viewport);
-    return { frame, viewport, toolbar, mapHelp, operatorLink, openFrom(button) {
+    return { frame, viewport, toolbar, mapHelp, operatorLink, expandedStatus, openFrom(button) {
       if (!frame.classList.contains('wm-map-expanded')) {
         returnFocus = button;
         toggle.click();
@@ -703,6 +704,7 @@
         content.replaceChildren();
         renderOverview(state, filters, ticket, map);
         map.operatorLink.hidden = true;
+        map.expandedStatus.textContent = '';
         focused?.focus({ preventScroll: true });
         if (detail) renderDetail(detail, filters);
         else if (detailError) {
@@ -715,6 +717,9 @@
         statusMessage.textContent = unpublished
           ? '공개 발전소 자료 게시 전입니다. 운영 PC에서 발전소 위치와 허가 이력을 조회할 수 있습니다.'
           : '공개 발전소 자료를 불러오지 못했습니다. 운영 PC의 지도는 별도로 열 수 있습니다.';
+        map.expandedStatus.textContent = unpublished
+          ? '시·도 경계 · 공개 발전소 자료 게시 전'
+          : '시·도 경계 · 공개 발전소 자료 연결 오류';
         retry.disabled = false;
         retry.hidden = false;
       }
