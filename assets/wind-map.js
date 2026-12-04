@@ -371,8 +371,12 @@
     setProjects(projects);
     let zoom = filters.mapZoom ?? 1, centerX = filters.mapX ?? 325, centerY = filters.mapY ?? 305;
     let interacted = zoom > 1;
-    const zoomIn = el('button', '지도 확대');
-    const zoomOut = el('button', '지도 축소');
+    const zoomIn = el('button', '+', 'wm-zoom-step');
+    zoomIn.setAttribute('aria-label', '지도 확대');
+    zoomIn.title = '지도 확대';
+    const zoomOut = el('button', '−', 'wm-zoom-step');
+    zoomOut.setAttribute('aria-label', '지도 축소');
+    zoomOut.title = '지도 축소';
     const reset = el('button', '전국 보기');
     const province = el('select');
     province.setAttribute('aria-label', '시·도로 이동');
