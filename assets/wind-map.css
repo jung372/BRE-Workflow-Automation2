@@ -83,5 +83,9 @@ body:has(.wm-map-expanded) { overflow:hidden; }
 .wm-milestone small { color:var(--wm-muted); font-size:12px; }
 @media(max-width:1000px) { .wm-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .wm-grid { grid-template-columns:1fr; } }
 @media(max-width:520px) { .wm-map-help { order:1; flex-basis:100%; } }
+@media(max-height:480px) and (orientation:landscape) {
+  .wm-map.wm-map-expanded .wm-map-help { display:none; }
+  .wm-map.wm-map-expanded .wm-map-toolbar { padding:4px 8px; justify-content:flex-start; }
+}
 @media(max-width:600px) { #windMapPage { padding:16px; border-radius:10px; } #windMapPage h1 { font-size:27px; } .wm-stat { padding:13px; } .wm-stat strong { font-size:21px; } .wm-detail { padding:20px; } .wm-detail dl { grid-template-columns:1fr; gap:5px; } .wm-detail dd { margin-bottom:10px; } .wm-filters { gap:8px; } .wm-filters select { max-width:100%; } }
 body.wm-dialog-open { overflow:hidden; }

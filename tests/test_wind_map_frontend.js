@@ -43,6 +43,14 @@ test('filters and viewport round trip through detail and back',()=>{
   assert.deepEqual(W.readFilters(route.params),f);
   assert.deepEqual(W.readFilters(N.parseRoute(W.buildHash(f)).params),f);
 });
+test('expanded view is retained on project links and on return to the map',()=>{
+  const filters=W.readFilters(N.parseRoute('#/wind-map?view=large').params);
+  const detail=N.parseRoute(W.buildHash(filters,'siru'));
+  assert.equal(detail.projectId,'siru');
+  assert.equal(W.readFilters(detail.params).view,'large');
+  assert.equal(N.parseRoute(W.buildHash(W.readFilters(detail.params))).params.get('view'),'large');
+  assert.equal(W.readFilters(new URLSearchParams('view=unknown')).view,undefined);
+});
 test('invalid filter values use bounded defaults',()=>{
   const f=W.readFilters(new URLSearchParams('region=../x&scope=__proto__&lat=999&lng=0&level=-1'));
   assert.equal(f.region,'KR');assert.equal(f.scope,'all');assert.equal(f.lat,36.1);assert.equal(f.level,12);
