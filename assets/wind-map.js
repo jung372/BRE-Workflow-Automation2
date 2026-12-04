@@ -215,6 +215,7 @@
   function operatorMapLink(label) {
     const anchor = link(label, 'http://127.0.0.1:8974/#map-view');
     anchor.className = 'wm-operator-link';
+    anchor.target = '_blank';
     anchor.rel = 'noopener noreferrer';
     return anchor;
   }
@@ -371,10 +372,10 @@
     setProjects(projects);
     let zoom = filters.mapZoom ?? 1, centerX = filters.mapX ?? 325, centerY = filters.mapY ?? 305;
     let interacted = zoom > 1;
-    const zoomIn = el('button', '+', 'wm-zoom-step');
+    const zoomIn = el('button', '확대 +');
     zoomIn.setAttribute('aria-label', '지도 확대');
     zoomIn.title = '지도 확대';
-    const zoomOut = el('button', '−', 'wm-zoom-step');
+    const zoomOut = el('button', '축소 −');
     zoomOut.setAttribute('aria-label', '지도 축소');
     zoomOut.title = '지도 축소';
     const reset = el('button', '전국 보기');
@@ -879,7 +880,7 @@
         if (ticket !== generation) return;
         const unpublished = error instanceof UnpublishedSnapshot;
         statusMessage.textContent = unpublished
-          ? '공개 발전소 자료 발행 전입니다. 발전소 검색은 지도 서버가 실행 중인 PC에서 할 수 있습니다.'
+          ? '공개 발전소 자료 발행 전입니다. 지도 서버가 실행 중인 PC에서는 발전소 검색을 새 탭에서 열 수 있습니다.'
           : '공개 발전소 자료를 불러오지 못했습니다. 시·도 지도는 계속 사용할 수 있습니다.';
         map.frame.classList.toggle('wm-no-public-data', unpublished);
         retry.disabled = false;
