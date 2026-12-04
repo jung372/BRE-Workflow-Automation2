@@ -220,8 +220,8 @@
     const toggle = el('button', '지도 크게 보기', 'wm-expand');
     toggle.type = 'button';
     toggle.setAttribute('aria-pressed', 'false');
-    toggle.onclick = () => {
-      const expanded = frame.classList.toggle('wm-map-expanded');
+    const setExpanded = expanded => {
+      frame.classList.toggle('wm-map-expanded', expanded);
       toggle.setAttribute('aria-pressed', String(expanded));
       toggle.textContent = expanded ? '지도 닫기' : '지도 크게 보기';
       if (expanded) {
@@ -231,16 +231,31 @@
         returnFocus = null;
       }
     };
+    toggle.onclick = () => {
+      const expanded = !frame.classList.contains('wm-map-expanded');
+      setExpanded(expanded);
+      const [path, query] = location.hash.split('?');
+      const params = new URLSearchParams(query);
+      if (expanded) params.set('view', 'large');
+      else params.delete('view');
+      const suffix = params.toString();
+      history.replaceState(history.state, '', path + (suffix ? '?' + suffix : ''));
+      lastRouteHash = location.hash;
+    };
     const mapHelp = el('span', '휠 또는 두 손가락으로 확대하고, 확대 후 끌어서 이동하세요.', 'wm-map-help');
     mapHelp.id = 'wm-map-help';
-    const expandedStatus = el('p', null, 'wm-expanded-status');
+    const status = el('div', null, 'wm-map-status');
+    const statusMessage = el('p', null, 'wm-map-status-message');
+    statusMessage.setAttribute('role', 'status');
+    const retry = el('button', '공개 자료 다시 확인'); retry.type = 'button'; retry.hidden = true;
+    status.append(statusMessage, retry);
     actions.append(toggle, operatorLink);
-    toolbar.append(actions, mapHelp, expandedStatus);
-    frame.append(toolbar, viewport);
-    return { frame, viewport, toolbar, mapHelp, operatorLink, expandedStatus, openFrom(button) {
+    toolbar.append(actions, mapHelp);
+    frame.append(toolbar, status, viewport);
+    return { frame, viewport, toolbar, mapHelp, operatorLink, status, statusMessage, retry, setExpanded, openFrom(button) {
       if (!frame.classList.contains('wm-map-expanded')) {
         returnFocus = button;
-        toggle.click();
+        setExpanded(true);
       }
       toggle.focus({ preventScroll: true });
     } };
@@ -471,7 +486,9 @@
         updateZoomButtons();
         const center = map.getCenter();
         filters.lat = Number(center.getLat().toFixed(6)); filters.lng = Number(center.getLng().toFixed(6)); filters.level = map.getLevel();
-        history.replaceState(null, '', buildHash(filters, activeRoute?.projectId));
+        const largeView = new URLSearchParams(location.hash.split('?')[1] || '').get('view') === 'large';
+        const hash = buildHash(filters, activeRoute?.projectId);
+        history.replaceState(null, '', largeView ? hash + '&view=large' : hash);
         lastRouteHash = location.hash;
       };
       maps.event.addListener(map, 'idle', idle);
@@ -683,7 +700,7 @@
   api.activate = async function (route, force) {
     if (route.page !== 'wind-map') {
       ++generation; cleanupMap(); cleanupMap = () => {}; lastRouteHash = null;
-      content.querySelector('.wm-map-expanded .wm-expand')?.click();
+      content.querySelector('.wm-map-expanded')?.classList.remove('wm-map-expanded');
       document.body.classList.remove('wm-dialog-open');
       const sidebar = document.querySelector('.site-sidebar'); if (sidebar) sidebar.inert = false;
       return;
@@ -700,16 +717,9 @@
     const map = mapFrame();
     map.boundary = provinceMap([], filters, map);
     map.viewport.append(map.boundary.container);
-    const status = el('div', null, 'wm-map-status');
-    const statusMessage = el('p', null, 'wm-map-status-message');
-    statusMessage.setAttribute('role', 'status');
-    const statusActions = el('div', null, 'wm-status-actions');
-    const operator = operatorMapLink('운영 지도 열기 ↗');
-    operator.hidden = true;
-    const retry = el('button', '공개 자료 다시 확인'); retry.type = 'button'; retry.hidden = true;
-    statusActions.append(operator, retry);
-    status.append(statusMessage, statusActions);
-    content.replaceChildren(el('h1', '풍력대동여지도'), status, map.frame);
+    const { status, statusMessage, retry } = map;
+    content.replaceChildren(el('h1', '풍력대동여지도'), map.frame);
+    if (!route.projectId && route.params?.get('view') === 'large') map.setExpanded(true);
     async function loadOverview(reload) {
       statusMessage.textContent = '공개 발전소 자료를 확인하고 있습니다…';
       retry.disabled = true;
@@ -724,9 +734,10 @@
         if (ticket !== generation) return;
         const focused = map.frame.contains(document.activeElement) ? document.activeElement : null;
         content.replaceChildren();
+        map.frame.classList.add('wm-map-ready');
+        status.hidden = true;
         renderOverview(state, filters, ticket, map);
-        map.operatorLink.hidden = true;
-        map.expandedStatus.textContent = '';
+        map.operatorLink.hidden = state.index.projects.length > 0;
         focused?.focus({ preventScroll: true });
         if (detail) renderDetail(detail, filters);
         else if (detailError) {
@@ -737,14 +748,10 @@
         if (ticket !== generation) return;
         const unpublished = error instanceof UnpublishedSnapshot;
         statusMessage.textContent = unpublished
-          ? '공개 지도는 현재 시·도 경계를 제공합니다. 운영 PC에서 발전소 위치와 허가 이력을 조회할 수 있습니다.'
-          : '공개 발전소 자료를 불러오지 못했습니다. 운영 PC에서는 발전소 위치와 허가 이력을 조회할 수 있습니다.';
-        map.expandedStatus.textContent = unpublished
-          ? '시·도 경계 · 공개 발전소 자료 게시 전'
-          : '시·도 경계 · 공개 발전소 자료 연결 오류';
+          ? '공개 발전소 자료는 게시 전입니다. 운영 지도의 발전소 검색은 서버가 실행 중인 PC에서 열립니다.'
+          : '공개 발전소 자료를 불러오지 못했습니다. 운영 지도의 발전소 검색은 서버가 실행 중인 PC에서 열립니다.';
         retry.disabled = false;
         retry.hidden = false;
-        operator.hidden = false;
       }
     }
     retry.onclick = () => loadOverview(true);
