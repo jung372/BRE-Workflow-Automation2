@@ -59,7 +59,7 @@ def fixture_snapshot():
             **{version + name: raw for name, raw in parts.items()}}
 
 
-def open_atlas(browser, width, height, snapshot=None, fail_news_asset=False):
+def open_atlas(browser, width, height, snapshot=None, fail_news_asset=False, pending_news=None):
     page = browser.new_page(viewport={"width": width, "height": height}, has_touch=width < 1000)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -71,6 +71,8 @@ def open_atlas(browser, width, height, snapshot=None, fail_news_asset=False):
             route.abort()
         elif path == "assets/wind-news.js" and fail_news_asset:
             route.fulfill(status=503, body="")
+        elif path == "assets/wind-news.js" and pending_news is not None:
+            pending_news.append(route)
         elif path in ASSETS:
             content_type = ASSETS[path]
             route.fulfill(path=ROOT / path, content_type=content_type + "; charset=utf-8")
@@ -80,7 +82,10 @@ def open_atlas(browser, width, height, snapshot=None, fail_news_asset=False):
             route.fulfill(status=404, body="")
 
     page.route("**/*", respond)
-    page.goto(ATLAS + "#/wind-map", wait_until="domcontentloaded")
+    if pending_news is None:
+        page.goto(ATLAS + "#/wind-map", wait_until="domcontentloaded")
+    else:
+        page.goto(ATLAS + "#/wind-map?view=large", wait_until="commit")
     return page, errors
 
 
@@ -156,6 +161,27 @@ def verify_map_when_news_fails(browser):
         page.close()
 
 
+def verify_map_while_news_waits(browser):
+    pending_news = []
+    page, errors = open_atlas(browser, 390, 844, pending_news=pending_news)
+    try:
+        svg = page.locator(".wm-map-expanded .wm-province-map")
+        expect(svg.locator("path[data-province]")).to_have_count(17)
+        assert pending_news, "Expected the news request to still be held"
+        initial_view = viewbox(svg)
+        page.get_by_role("button", name="확대", exact=True).tap()
+        assert viewbox(svg)[2] < initial_view[2]
+        page.evaluate("location.hash = '#/daily/archive'")
+        expect(page.locator("#dailyPage")).to_be_visible()
+        pending_news.pop().fulfill(path=ROOT / "assets/wind-news.js", content_type="text/javascript; charset=utf-8")
+        expect(page.locator("#dailyContent").get_by_role("searchbox", name="제목·요약 키워드")).to_be_visible()
+        assert not errors, errors
+    finally:
+        for route in pending_news:
+            route.abort()
+        page.close()
+
+
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--channel", help="Use an installed Chromium channel, such as msedge")
@@ -169,3 +195,5 @@ if __name__ == "__main__":
         print("Public snapshot search, pin, and detail: passed")
         verify_map_when_news_fails(browser)
         print("Public map controls when news code fails to download: passed")
+        verify_map_while_news_waits(browser)
+        print("Public map controls while news code is pending and archive startup after it loads: passed")

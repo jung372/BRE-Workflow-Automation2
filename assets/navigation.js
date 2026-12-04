@@ -34,6 +34,17 @@
     toggle.setAttribute('aria-expanded', 'false');
     document.getElementById('siteMenu').classList.remove('is-open');
   }));
+  let newsReady = false;
+  function activateNews(route, force) {
+    root.WindNews?.activate(route, force);
+    root.SolarNews?.activate(route, force);
+  }
+  // The atlas and site navigation can start while the deferred news scripts are loading.
+  document.addEventListener('DOMContentLoaded', () => {
+    newsReady = true;
+    activateNews(parseRoute(location.hash), false);
+  }, { once: true });
+
   function activate(force) {
     const route = parseRoute(location.hash);
     document.body.dataset.route = route.page;
@@ -54,8 +65,7 @@
     document.getElementById('siteMenu').classList.remove('is-open');
     document.title = route.page === 'wind-map' ? '풍력대동여지도 | BRE Workflow' : route.page === 'solar' ? '태양광 일간 시황 | BRE Workflow' : route.page === 'daily' ? '풍력 일간 시황 | BRE Workflow' : '공지 모니터링 | BRE Workflow';
     root.WindMap?.activate(route, !!force);
-    root.WindNews?.activate(route, !!force);
-    root.SolarNews?.activate(route, !!force);
+    if (newsReady) activateNews(route, !!force);
   }
   root.addEventListener('hashchange', () => activate(false));
   document.getElementById('dailyRefresh').addEventListener('click', () => activate(true));
