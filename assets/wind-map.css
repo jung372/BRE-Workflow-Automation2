@@ -36,8 +36,8 @@ body:has(.wm-map-expanded) { overflow:hidden; }
 .wm-map-expanded .wm-province-map { touch-action:none; }
 .wm-province-map.wm-pannable:active { cursor:grabbing; }
 .wm-map-help { margin-inline:4px; font-size:12px; color:var(--wm-muted); }
-.wm-zoom-controls { display:flex; gap:5px; }
-#windMapPage .wm-zoom-controls button { min-height:44px; min-width:44px; padding:5px 9px; font-size:13px; }
+.wm-zoom-controls { display:flex; flex-wrap:wrap; gap:5px; }
+#windMapPage .wm-zoom-controls :is(button,select) { min-height:44px; min-width:44px; padding:5px 9px; font-size:13px; }
 #windMapPage .wm-zoom-controls button:disabled { opacity:.55; cursor:default; }
 .wm-province-map a { cursor:pointer; }
 .wm-province-map circle { fill:#ad421d; stroke:white; stroke-width:1.2px; }
@@ -62,7 +62,7 @@ body:has(.wm-map-expanded) { overflow:hidden; }
 #windMapPage .wm-map-status-message { margin:0; font-size:13px; }
 .wm-map-status > button { margin-top:8px; }
 .wm-operator-access { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:8px; }
-#windMapPage .wm-operator-link { border:1px solid #126c61; border-radius:8px; padding:8px 11px; font-size:13px; font-weight:700; text-decoration:none; }
+#windMapPage .wm-operator-link { color:white; background:#126c61; border:1px solid #126c61; border-radius:8px; padding:10px 12px; font-size:14px; font-weight:700; text-decoration:none; }
 .wm-operator-access small { color:var(--wm-muted); }
 .wm-empty,.wm-loading { padding:40px 0; font-size:18px; }
 .wm-footnote { margin:20px 0 0; font-size:11px; word-break:break-all; }

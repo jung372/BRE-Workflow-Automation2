@@ -4,6 +4,15 @@
   const SCOPES = { valid: '확인된 유효 EBL', review: '유효성 확인 중', approved_pending: '가결 · 허가일 미확인', cancelled: '취소·승계 종료', all: '전체 상태' };
   const COVERAGE = { complete: '관할 전체 확인', central_only: '3 MW 초과 대장 중심', partial: '일부 자료 확인', not_collected: '자료 미확보' };
   const TYPES = { construction_plan: '공사계획인가', environment: '환경영향평가', development: '개발행위허가', construction: '착공', inspection: '사용전검사', completion: '준공' };
+  // Extents in the coordinate system of wind-map-korea.svg.
+  const PROVINCE_EXTENTS = [
+    ['서울', 220, 123, 253, 147], ['부산', 393, 352, 413, 374], ['대구', 355, 282, 378, 305],
+    ['인천', 185, 135, 221, 153], ['광주', 223, 354, 237, 363], ['대전', 255, 237, 276, 261],
+    ['울산', 396, 313, 434, 348], ['세종', 242, 217, 266, 241], ['경기', 46, 73, 303, 199],
+    ['강원', 234, 33, 435, 225], ['충북', 254, 167, 369, 285], ['충남', 167, 182, 287, 285],
+    ['전북', 177, 270, 310, 351], ['전남', 84, 334, 302, 472], ['경북', 300, 136, 551, 327],
+    ['경남', 286, 293, 419, 415], ['제주', 170, 514, 233, 549],
+  ];
   const STATES = { unknown: '공개자료 미확인', not_applied: '신청 전', applied: '신청', reviewing: '협의 중', conditional: '조건부 의결', approved: '허가·인가', planned: '예정', notice_received: '착공계 접수', not_started: '미착공 확인', in_progress: '공사 중 확인', completed: '완료 확인', passed: '합격', failed: '불합격', conflict: '자료 상충' };
   const EVENT_NAMES = { grant: '신규 허가', capacity_change: '용량 변경', registry_observation: '대장 확인', extend: '준비기간 연장', rename: '명칭 변경', transfer: '양수도', cancel: '허가취소', split_close: '분할 승계', merge_close: '통합 승계', approved_pending: '가결', business_commenced: '사업개시', validity_confirmed: '유효성 확인' };
   const idOK = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value);
@@ -199,7 +208,7 @@
         returnFocus = null;
       }
     };
-    const mapHelp = el('span', '휠 또는 두 손가락으로 확대·축소', 'wm-map-help');
+    const mapHelp = el('span', '휠 또는 두 손가락으로 확대하고, 확대 후 끌어서 이동하세요.', 'wm-map-help');
     mapHelp.id = 'wm-map-help';
     toolbar.append(mapHelp, toggle);
     frame.append(toolbar, viewport);
@@ -273,6 +282,20 @@
     const zoomIn = el('button', '확대');
     const zoomOut = el('button', '축소');
     const reset = el('button', '전국 보기');
+    const province = el('select');
+    province.setAttribute('aria-label', '시·도로 이동');
+    province.append(new Option('시·도로 이동', ''));
+    for (const [name] of PROVINCE_EXTENTS) province.append(new Option(name, name));
+    province.onchange = () => {
+      const extent = PROVINCE_EXTENTS.find(([name]) => name === province.value);
+      if (!extent) { map.resetView(); return; }
+      const [, left, top, right, bottom] = extent;
+      interacted = true;
+      zoom = Math.min(8, 650 / (right - left + 52), 610 / (bottom - top + 52));
+      centerX = (left + right) / 2;
+      centerY = (top + bottom) / 2;
+      updateView();
+    };
     function updateView() {
       const width = 650 / zoom, height = 610 / zoom;
       centerX = Math.max(width / 2, Math.min(650 - width / 2, centerX));
@@ -295,13 +318,14 @@
     zoomOut.onclick = () => map.changeLevel(-1);
     reset.onclick = () => map.resetView();
     map.changeLevel = step => changeZoom(1.5 ** step);
-    map.resetView = () => changeZoom(1 / zoom);
+    map.resetView = () => { province.value = ''; changeZoom(1 / zoom); };
     map.updateZoomButtons = ({ atMinimum, atMaximum, isDefault }) => {
       zoomIn.disabled = atMaximum;
       zoomOut.disabled = atMinimum;
       reset.disabled = isDefault;
+      if (isDefault) province.value = '';
     };
-    controls.append(zoomIn, zoomOut, reset);
+    controls.append(zoomIn, zoomOut, reset, province);
     map.toolbar.prepend(controls);
     updateView();
     function zoomAt(factor, clientX, clientY) {
@@ -317,6 +341,10 @@
       event.preventDefault();
       zoomAt(zoomingIn ? 1.2 : 1 / 1.2, event.clientX, event.clientY);
     }, { passive: false });
+    svg.addEventListener('dblclick', event => {
+      if (event.target.closest('a')) return;
+      zoomAt(1.5, event.clientX, event.clientY);
+    });
     svg.addEventListener('keydown', event => {
       if (event.target !== svg || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === '+' || event.key === '=') changeZoom(1.5);
@@ -384,6 +412,7 @@
         view.updateZoomButtons({ atMinimum: level >= 14, atMaximum: level <= 1,
           isDefault: level === 12 && Math.abs(center.getLat() - 36.1) < .000001 && Math.abs(center.getLng() - 127.8) < .000001 });
       };
+      const province = view.toolbar.querySelector('select');
       const chooser = el('div', null, 'wm-marker-chooser'); chooser.hidden = true; host.append(chooser);
       const markerProjects = new Map();
       const markers = projects.filter(p => p.coordinate).map(p => {
@@ -432,7 +461,16 @@
         map.setCenter(new maps.LatLng(latitude, longitude));
       };
       view.changeLevel = step => map.setLevel(Math.max(1, Math.min(14, map.getLevel() - step)));
-      view.resetView = () => { map.setLevel(12); map.setCenter(defaultCenter); };
+      view.resetView = () => { province.value = ''; map.setLevel(12); map.setCenter(defaultCenter); };
+      province.onchange = () => {
+        const extent = PROVINCE_EXTENTS.find(([name]) => name === province.value);
+        if (!extent) { view.resetView(); return; }
+        const [, left, top, right, bottom] = extent;
+        const first = new maps.LatLng(38.85 - (bottom - 12) / 95, 124.1 + (left - 5) / 80);
+        const second = new maps.LatLng(38.85 - (top - 12) / 95, 124.1 + (right - 5) / 80);
+        const bounds = new maps.LatLngBounds(first, second);
+        map.setBounds(bounds, 28, 28, 28, 28);
+      };
       updateZoomButtons();
       boundary.container.remove();
     } catch (_) {
@@ -662,18 +700,18 @@
       if (ticket !== generation) return;
       const unpublished = error instanceof UnpublishedSnapshot;
       statusMessage.textContent = unpublished
-        ? '공개 발전소 자료가 아직 게시되지 않았습니다. 공개 지도에서 시·도 경계를 확대해 볼 수 있습니다.'
+        ? '공개 발전소 자료가 아직 게시되지 않았습니다. 이 화면에서는 시·도 경계를 찾아볼 수 있습니다.'
         : '공개 발전사업 자료를 불러오지 못했습니다. 잠시 후 다시 시도하세요.';
       if (!unpublished) {
         const retry = el('button', '다시 불러오기'); retry.type = 'button';
         retry.onclick = () => api.activate(route, true);
         status.append(retry);
       }
-      const localMap = link('운영 PC에서 발전소 지도 열기 ↗', 'http://127.0.0.1:8974/');
+      const localMap = link('발전소 검색·위치·허가 이력 보기 ↗', 'http://127.0.0.1:8974/');
       localMap.className = 'wm-operator-link';
       localMap.target = '_blank'; localMap.rel = 'noopener noreferrer';
       const operator = el('div', null, 'wm-operator-access');
-      operator.append(localMap, el('small', '지도 서버를 실행한 PC에서 발전소 위치, 사업 검색, 허가 이력을 조회할 수 있습니다.'));
+      operator.append(localMap, el('small', '비공개 운영 지도 · 지도 서버를 실행한 PC에서 열립니다.'));
       status.append(operator);
     }
   };
