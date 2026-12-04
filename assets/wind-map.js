@@ -228,7 +228,7 @@
     toolbar.setAttribute('role', 'group');
     toolbar.setAttribute('aria-label', '지도 조작');
     const actions = el('div', null, 'wm-map-actions');
-    const operatorLink = operatorMapLink('운영 PC 지도');
+    const operatorLink = operatorMapLink('운영 PC에서 발전소 검색');
     operatorLink.setAttribute('aria-describedby', 'wm-map-status-message');
     const toggle = el('button', '지도 크게 보기', 'wm-expand');
     toggle.type = 'button';
@@ -264,7 +264,7 @@
       view.boundary.updateProjectLinks();
     }
     toggle.onclick = () => changeExpanded(!frame.classList.contains('wm-map-expanded'));
-    const mapHelp = el('span', '시·도를 눌러 확대하고, 휠이나 두 손가락으로 크기를 조절하세요.', 'wm-map-help');
+    const mapHelp = el('span', '시·도를 선택하거나 확대·축소 버튼을 사용하세요.', 'wm-map-help');
     mapHelp.id = 'wm-map-help';
     const status = el('div', null, 'wm-map-status');
     const statusMessage = el('p', null, 'wm-map-status-message');
@@ -870,8 +870,8 @@
         if (ticket !== generation) return;
         const unpublished = error instanceof UnpublishedSnapshot;
         statusMessage.textContent = unpublished
-          ? '공개 자료 발행 전입니다. 발전소 검색과 위치는 운영 PC 지도에서 확인하세요.'
-          : '공개 발전소 자료를 불러오지 못했습니다. 시·도 지도는 사용할 수 있습니다.';
+          ? '공개 발전소 자료 발행 전입니다. 발전소 검색은 지도 서버가 실행 중인 PC에서 할 수 있습니다.'
+          : '공개 발전소 자료를 불러오지 못했습니다. 시·도 지도는 계속 사용할 수 있습니다.';
         map.frame.classList.toggle('wm-no-public-data', unpublished);
         retry.disabled = false;
         retry.hidden = unpublished;

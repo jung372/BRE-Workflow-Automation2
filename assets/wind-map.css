@@ -95,7 +95,8 @@ body:has(.wm-map-expanded) { overflow:hidden; }
   .wm-map:not(.wm-map-expanded) .wm-map-viewport { min-height:260px; }
   .wm-map-help { display:none; }
   #windMapPage .wm-map-status-message { flex-basis:100%; }
-  #windMapPage .wm-map-expanded .wm-zoom-controls select { width:108px; }
+  .wm-zoom-controls { width:100%; }
+  #windMapPage .wm-zoom-controls select { flex:1; width:108px; }
 }
 @media(max-height:480px) and (orientation:landscape) {
   .wm-map.wm-map-expanded .wm-map-help { display:none; }

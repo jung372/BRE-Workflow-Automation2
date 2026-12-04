@@ -59,7 +59,7 @@ def fixture_snapshot():
             **{version + name: raw for name, raw in parts.items()}}
 
 
-def open_atlas(browser, width, height, snapshot=None):
+def open_atlas(browser, width, height, snapshot=None, fail_news_asset=False):
     page = browser.new_page(viewport={"width": width, "height": height}, has_touch=width < 1000)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -69,6 +69,8 @@ def open_atlas(browser, width, height, snapshot=None):
         path = url.path.removeprefix("/atlas/") or "index.html"
         if url.netloc != "atlas.test":
             route.abort()
+        elif path == "assets/wind-news.js" and fail_news_asset:
+            route.fulfill(status=503, body="")
         elif path in ASSETS:
             content_type = ASSETS[path]
             route.fulfill(path=ROOT / path, content_type=content_type + "; charset=utf-8")
@@ -137,6 +139,23 @@ def verify_public_snapshot(browser):
         page.close()
 
 
+def verify_map_when_news_fails(browser):
+    page, errors = open_atlas(browser, 320, 568, fail_news_asset=True)
+    try:
+        expect(page.get_by_role("status").filter(has_text="서버가 실행 중인 PC")).to_be_visible()
+        link = page.get_by_role("link", name="운영 PC에서 발전소 검색")
+        expect(link).to_have_attribute("href", "http://127.0.0.1:8974/#map-view")
+        page.get_by_role("button", name="지도 크게 보기").tap()
+        svg = page.locator(".wm-map-expanded .wm-province-map")
+        expect(svg.locator("path[data-province]")).to_have_count(17)
+        before = viewbox(svg)
+        page.get_by_role("button", name="확대", exact=True).tap()
+        assert viewbox(svg)[2] < before[2]
+        assert not errors, errors
+    finally:
+        page.close()
+
+
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--channel", help="Use an installed Chromium channel, such as msedge")
@@ -148,3 +167,5 @@ if __name__ == "__main__":
             print(f"Public boundary map {viewport}: passed")
         verify_public_snapshot(browser)
         print("Public snapshot search, pin, and detail: passed")
+        verify_map_when_news_fails(browser)
+        print("Public map controls when news code fails to download: passed")

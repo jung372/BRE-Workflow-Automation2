@@ -53,9 +53,9 @@
     toggle.setAttribute('aria-expanded', 'false');
     document.getElementById('siteMenu').classList.remove('is-open');
     document.title = route.page === 'wind-map' ? '풍력대동여지도 | BRE Workflow' : route.page === 'solar' ? '태양광 일간 시황 | BRE Workflow' : route.page === 'daily' ? '풍력 일간 시황 | BRE Workflow' : '공지 모니터링 | BRE Workflow';
-    root.WindNews.activate(route, !!force);
-    root.SolarNews.activate(route, !!force);
-    root.WindMap.activate(route, !!force);
+    root.WindMap?.activate(route, !!force);
+    root.WindNews?.activate(route, !!force);
+    root.SolarNews?.activate(route, !!force);
   }
   root.addEventListener('hashchange', () => activate(false));
   document.getElementById('dailyRefresh').addEventListener('click', () => activate(true));
