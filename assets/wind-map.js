@@ -7,13 +7,17 @@
   const TYPES = { construction_plan: '공사계획인가', environment: '환경영향평가', development: '개발행위허가', construction: '착공', inspection: '사용전검사', completion: '준공' };
   // Extents in the coordinate system of wind-map-korea.svg.
   const PROVINCE_EXTENTS = [
-    ['서울', 220, 123, 253, 147], ['부산', 393, 352, 413, 374], ['대구', 355, 282, 378, 305],
-    ['인천', 185, 135, 221, 153], ['광주', 223, 354, 237, 363], ['대전', 255, 237, 276, 261],
-    ['울산', 396, 313, 434, 348], ['세종', 242, 217, 266, 241], ['경기', 46, 73, 303, 199],
-    ['강원', 234, 33, 435, 225], ['충북', 254, 167, 369, 285], ['충남', 167, 182, 287, 285],
-    ['전북', 177, 270, 310, 351], ['전남', 84, 334, 302, 472], ['경북', 300, 136, 551, 327],
-    ['경남', 286, 293, 419, 415], ['제주', 170, 514, 233, 549],
+    ['서울', 220, 123, 253, 147, '서울특별시'], ['부산', 393, 352, 413, 374, '부산광역시'],
+    ['대구', 355, 282, 378, 305, '대구광역시'], ['인천', 185, 135, 221, 153, '인천광역시'],
+    ['광주', 223, 354, 237, 363, '광주광역시'], ['대전', 255, 237, 276, 261, '대전광역시'],
+    ['울산', 396, 313, 434, 348, '울산광역시'], ['세종', 242, 217, 266, 241, '세종특별자치시'],
+    ['경기', 46, 73, 303, 199, '경기도'], ['강원', 234, 33, 435, 225, '강원특별자치도'],
+    ['충북', 254, 167, 369, 285, '충청북도'], ['충남', 167, 182, 287, 285, '충청남도'],
+    ['전북', 177, 270, 310, 351, '전북특별자치도'], ['전남', 84, 334, 302, 472, '전라남도'],
+    ['경북', 300, 136, 551, 327, '경상북도'], ['경남', 286, 293, 419, 415, '경상남도'],
+    ['제주', 170, 514, 233, 549, '제주특별자치도'],
   ];
+  const MAP_VIEW_KEYS = ['mapZoom', 'mapX', 'mapY', 'mapProvince'];
   const STATES = { unknown: '공개자료 미확인', not_applied: '신청 전', applied: '신청', reviewing: '협의 중', conditional: '조건부 의결', approved: '허가·인가', planned: '예정', notice_received: '착공계 접수', not_started: '미착공 확인', in_progress: '공사 중 확인', completed: '완료 확인', passed: '합격', failed: '불합격', conflict: '자료 상충' };
   const EVENT_NAMES = { grant: '신규 허가', capacity_change: '용량 변경', registry_observation: '대장 확인', extend: '준비기간 연장', rename: '명칭 변경', transfer: '양수도', cancel: '허가취소', split_close: '분할 승계', merge_close: '통합 승계', succession_close: '전부 양도에 따른 승계 종료', approved_pending: '가결', business_commenced: '사업개시', validity_confirmed: '유효성 확인' };
   const idOK = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value);
@@ -24,16 +28,18 @@
     };
     const view = params.get('view') === 'large' ? 'large' : undefined;
     const mapZoom = number('mapZoom', 1, 1, 8);
+    const mapProvince = params.get('mapProvince');
     return { region: idOK(params.get('region')) ? params.get('region') : 'KR',
       scope: Object.hasOwn(SCOPES, params.get('scope')) ? params.get('scope') : 'all',
       q: (params.get('q') || '').slice(0, 120), lat: number('lat', 36.1, 32, 40),
       lng: number('lng', 127.8, 124, 132), level: Math.round(number('level', 12, 1, 14)),
       ...(mapZoom > 1 ? { mapZoom, mapX: number('mapX', 325, 0, 650), mapY: number('mapY', 305, 0, 610) } : {}),
+      ...(mapZoom > 1 && PROVINCE_EXTENTS.some(([name]) => name === mapProvince) ? { mapProvince } : {}),
       ...(view ? { view } : {}) };
   }
   function buildHash(filters, projectId) {
     const p = new URLSearchParams();
-    for (const key of ['region', 'scope', 'q', 'lat', 'lng', 'level', 'mapZoom', 'mapX', 'mapY']) if (filters[key] !== undefined && filters[key] !== '') p.set(key, filters[key]);
+    for (const key of ['region', 'scope', 'q', 'lat', 'lng', 'level', ...MAP_VIEW_KEYS]) if (filters[key] !== undefined && filters[key] !== '') p.set(key, filters[key]);
     if (filters.view === 'large') p.set('view', 'large');
     return '#/wind-map' + (projectId && idOK(projectId) ? '/project/' + projectId : '') + '?' + p.toString();
   }
@@ -179,7 +185,7 @@
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       const [path, query = ''] = hash.split('?');
       const params = new URLSearchParams(query), current = new URLSearchParams(location.hash.split('?')[1] || '');
-      for (const key of ['lat', 'lng', 'level', 'q', 'mapZoom', 'mapX', 'mapY']) {
+      for (const key of ['lat', 'lng', 'level', 'q', ...MAP_VIEW_KEYS]) {
         if (current.has(key)) params.set(key, current.get(key)); else params.delete(key);
       }
       event.preventDefault(); location.hash = path + '?' + params.toString();
@@ -222,7 +228,7 @@
     toolbar.setAttribute('role', 'group');
     toolbar.setAttribute('aria-label', '지도 조작');
     const actions = el('div', null, 'wm-map-actions');
-    const operatorLink = operatorMapLink('발전소 지도 열기 ↗');
+    const operatorLink = operatorMapLink('이 PC의 발전소 지도 ↗');
     operatorLink.setAttribute('aria-describedby', 'wm-map-status-message');
     const toggle = el('button', '지도 크게 보기', 'wm-expand');
     toggle.type = 'button';
@@ -257,7 +263,7 @@
       view.boundary.updateProjectLinks();
     }
     toggle.onclick = () => changeExpanded(!frame.classList.contains('wm-map-expanded'));
-    const mapHelp = el('span', '시·도를 눌러 확대하거나 휠·두 손가락으로 조절하세요.', 'wm-map-help');
+    const mapHelp = el('span', '시·도를 눌러 확대하고, 휠이나 두 손가락으로 크기를 조절하세요.', 'wm-map-help');
     mapHelp.id = 'wm-map-help';
     const status = el('div', null, 'wm-map-status');
     const statusMessage = el('p', null, 'wm-map-status-message');
@@ -361,7 +367,8 @@
     const province = el('select');
     province.setAttribute('aria-label', '시·도로 이동');
     province.append(new Option('시·도로 이동', ''));
-    for (const [name] of PROVINCE_EXTENTS) province.append(new Option(name, name));
+    for (const [name, , , , , label] of PROVINCE_EXTENTS) province.append(new Option(label, name));
+    province.value = filters.mapProvince ?? '';
     function selectProvince(name) {
       const extent = PROVINCE_EXTENTS.find(([candidate]) => candidate === name);
       if (!extent) return;
@@ -393,7 +400,8 @@
       const parameters = {
         mapZoom: zoom === 1 ? undefined : Number(zoom.toFixed(8)),
         mapX: zoom === 1 ? undefined : Number(centerX.toFixed(6)),
-        mapY: zoom === 1 ? undefined : Number(centerY.toFixed(6))
+        mapY: zoom === 1 ? undefined : Number(centerY.toFixed(6)),
+        mapProvince: zoom === 1 ? undefined : province.value || undefined
       };
       Object.assign(filters, parameters);
       if (map.frame.isConnected && lastRouteHash === location.hash) map.updateMapURL(parameters);
@@ -439,7 +447,7 @@
       wheelTimer = setTimeout(saveView, 160);
     }, { passive: false });
     svg.addEventListener('dblclick', event => {
-      if (event.target.closest('a,[data-province]')) return;
+      if (event.target.closest('a')) return;
       zoomAt(1.5, event.clientX, event.clientY);
       saveView();
     });
@@ -504,7 +512,7 @@
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave']) svg.addEventListener(type, endDrag);
     boundaries.addEventListener('click', event => {
       const name = event.target.dataset.province;
-      if (name && !suppressProvinceClick) selectProvince(name);
+      if (name && name !== province.value && !suppressProvinceClick) selectProvince(name);
     });
     loadBoundarySource().then(source => {
       if (!source) return;
@@ -847,8 +855,8 @@
         if (ticket !== generation) return;
         const unpublished = error instanceof UnpublishedSnapshot;
         statusMessage.textContent = unpublished
-          ? '공개 발전소 데이터는 발행 전입니다. 이 화면에서 시·도 경계를 볼 수 있습니다. 발전소 검색과 위치 핀은 운영 PC의 지도에서 확인할 수 있습니다.'
-          : '공개 발전소 자료 연결에 문제가 있습니다. 운영 PC에서 운영 지도를 바로 열 수 있습니다.';
+          ? '공개 발전소 데이터는 발행 전입니다. 운영 PC에서는 위의 링크로 발전소 위치와 허가 이력을 조회할 수 있습니다.'
+          : '공개 발전소 자료를 불러오지 못했습니다. 운영 PC에서는 위의 링크로 발전소 지도를 열 수 있습니다.';
         map.frame.classList.toggle('wm-no-public-data', unpublished);
         retry.disabled = false;
         retry.hidden = unpublished;
