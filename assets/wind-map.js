@@ -230,14 +230,14 @@
     const actions = el('div', null, 'wm-map-actions');
     const operatorLink = operatorMapLink('운영 PC에서 발전소 검색');
     operatorLink.setAttribute('aria-describedby', 'wm-map-status-message');
-    const toggle = el('button', '지도 크게 보기', 'wm-expand');
+    const toggle = el('button', '지도 전체 화면', 'wm-expand');
     toggle.type = 'button';
     toggle.setAttribute('aria-controls', viewport.id);
     toggle.setAttribute('aria-pressed', 'false');
     const setExpanded = expanded => {
       frame.classList.toggle('wm-map-expanded', expanded);
       toggle.setAttribute('aria-pressed', String(expanded));
-      toggle.textContent = expanded ? '지도 닫기' : '지도 크게 보기';
+      toggle.textContent = expanded ? '전체 화면 닫기' : '지도 전체 화면';
       if (expanded) {
         toggle.focus({ preventScroll: true });
       } else {
@@ -264,7 +264,7 @@
       view.boundary.updateProjectLinks();
     }
     toggle.onclick = () => changeExpanded(!frame.classList.contains('wm-map-expanded'));
-    const mapHelp = el('span', '시·도를 선택하거나 확대·축소 버튼을 사용하세요.', 'wm-map-help');
+    const mapHelp = el('span', '시·도를 선택하거나 지도 확대·축소 버튼을 사용하세요.', 'wm-map-help');
     mapHelp.id = 'wm-map-help';
     const status = el('div', null, 'wm-map-status');
     const statusMessage = el('p', null, 'wm-map-status-message');
@@ -366,8 +366,8 @@
     setProjects(projects);
     let zoom = filters.mapZoom ?? 1, centerX = filters.mapX ?? 325, centerY = filters.mapY ?? 305;
     let interacted = zoom > 1;
-    const zoomIn = el('button', '확대');
-    const zoomOut = el('button', '축소');
+    const zoomIn = el('button', '지도 확대');
+    const zoomOut = el('button', '지도 축소');
     const reset = el('button', '전국 보기');
     const province = el('select');
     province.setAttribute('aria-label', '시·도로 이동');
