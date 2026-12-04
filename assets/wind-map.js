@@ -223,15 +223,17 @@
   function mapFrame(filters) {
     const frame = el('div', null, 'wm-map');
     const viewport = el('div', null, 'wm-map-viewport');
+    viewport.id = 'wm-map-viewport';
     let returnFocus = null;
     const toolbar = el('div', null, 'wm-map-toolbar');
     toolbar.setAttribute('role', 'group');
     toolbar.setAttribute('aria-label', '지도 조작');
     const actions = el('div', null, 'wm-map-actions');
-    const operatorLink = operatorMapLink('이 PC의 발전소 지도 ↗');
+    const operatorLink = operatorMapLink('운영 PC에서 발전소 검색');
     operatorLink.setAttribute('aria-describedby', 'wm-map-status-message');
     const toggle = el('button', '지도 크게 보기', 'wm-expand');
     toggle.type = 'button';
+    toggle.setAttribute('aria-controls', viewport.id);
     toggle.setAttribute('aria-pressed', 'false');
     const setExpanded = expanded => {
       frame.classList.toggle('wm-map-expanded', expanded);
@@ -245,11 +247,15 @@
       }
     };
     function changeExpanded(expanded) {
+      if (!expanded && history.state?.windMapExpanded) {
+        history.back();
+        return;
+      }
       filters.view = expanded ? 'large' : undefined;
       setExpanded(expanded);
-      updateMapURL({ view: filters.view });
+      updateMapURL({ view: filters.view }, expanded);
     }
-    function updateMapURL(changes) {
+    function updateMapURL(changes, opening = false) {
       const [path, query] = location.hash.split('?');
       const params = new URLSearchParams(query);
       for (const [key, value] of Object.entries(changes)) {
@@ -258,7 +264,10 @@
       }
       const suffix = params.toString();
       const hash = path + (suffix ? '?' + suffix : '');
-      if (hash !== location.hash) history.replaceState(history.state, '', hash);
+      if (hash !== location.hash) {
+        if (opening) history.pushState({ ...history.state, windMapExpanded: true }, '', hash);
+        else history.replaceState(history.state, '', hash);
+      }
       lastRouteHash = location.hash;
       view.boundary.updateProjectLinks();
     }
@@ -595,7 +604,7 @@
         updateZoomButtons();
         const center = map.getCenter();
         filters.lat = Number(center.getLat().toFixed(6)); filters.lng = Number(center.getLng().toFixed(6)); filters.level = map.getLevel();
-        history.replaceState(null, '', buildHash(filters, activeRoute?.projectId));
+        history.replaceState(history.state, '', buildHash(filters, activeRoute?.projectId));
         lastRouteHash = location.hash;
       };
       maps.event.addListener(map, 'idle', idle);
@@ -709,8 +718,8 @@
     const results = el('ul', null, 'wm-project-list');
     function updateSearch() {
       filters.q = input.value.slice(0, 120);
-      history.replaceState(null, '', buildHash(filters, activeRoute?.projectId));
-        lastRouteHash = location.hash;
+      history.replaceState(history.state, '', buildHash(filters, activeRoute?.projectId));
+      lastRouteHash = location.hash;
       results.replaceChildren();
       searchProjects(data.index.projects, filters.q).forEach(p => { const li = el('li'); li.append(link(p.name, buildHash(filters, p.project_id))); results.append(li); });
       if (filters.q && !results.children.length) results.append(el('li', '일치하는 공개 사업이 없습니다.'));
@@ -855,8 +864,8 @@
         if (ticket !== generation) return;
         const unpublished = error instanceof UnpublishedSnapshot;
         statusMessage.textContent = unpublished
-          ? '공개 발전소 데이터는 발행 전입니다. 운영 PC에서는 위의 링크로 발전소 위치와 허가 이력을 조회할 수 있습니다.'
-          : '공개 발전소 자료를 불러오지 못했습니다. 운영 PC에서는 위의 링크로 발전소 지도를 열 수 있습니다.';
+          ? '공개 발전소 데이터는 발행 전입니다. 이 화면에서는 시·도를 확대할 수 있습니다. 발전소 검색은 운영 서버가 실행 중인 PC에서 열립니다.'
+          : '공개 발전소 자료를 불러오지 못했습니다. 시·도 지도는 계속 사용할 수 있습니다. 발전소 검색은 운영 서버가 실행 중인 PC에서 열립니다.';
         map.frame.classList.toggle('wm-no-public-data', unpublished);
         retry.disabled = false;
         retry.hidden = unpublished;

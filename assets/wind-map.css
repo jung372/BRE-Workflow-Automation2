@@ -40,7 +40,7 @@ body:has(.wm-map-expanded) { overflow:hidden; }
 .wm-province-map [data-province] { fill:#e0eae3; stroke:#78948c; stroke-width:.8; fill-rule:evenodd; cursor:pointer; }
 .wm-province-map [data-province]:is(:hover,.wm-province-selected) { fill:#b7d8ca; }
 .wm-province-map .wm-province-label { font:14px sans-serif; text-anchor:middle; fill:#38544c; pointer-events:none; }
-.wm-map-help { margin-inline:4px; font-size:12px; color:var(--wm-muted); }
+.wm-map-help { margin-inline:4px; font-size:13px; color:var(--wm-muted); }
 .wm-zoom-controls { display:flex; flex-wrap:wrap; gap:5px; }
 #windMapPage .wm-zoom-controls :is(button,select) { min-height:44px; min-width:44px; padding:5px 9px; font-size:13px; }
 #windMapPage .wm-zoom-controls button:disabled { opacity:.55; cursor:default; }
@@ -65,7 +65,7 @@ body:has(.wm-map-expanded) { overflow:hidden; }
 .wm-warning { background:#fff4df; color:#765716; padding:14px; border:1px solid #eed6a7; border-radius:8px; font-size:13px; }
 .wm-map-status { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; padding:4px 8px; border-bottom:1px solid #cbdcdd; background:white; }
 .wm-map-status[hidden] { display:none; }
-#windMapPage .wm-map-status-message { margin:0; flex:1 1 260px; color:var(--wm-muted); font-size:12px; }
+#windMapPage .wm-map-status-message { margin:0; flex:1 1 260px; color:var(--wm-muted); font-size:14px; line-height:1.45; }
 #windMapPage .wm-map-status button { min-height:30px; padding:3px 7px; font-size:12px; }
 #windMapPage .wm-operator-link { display:inline-flex; align-items:center; min-height:44px; color:#126c61; background:white; border:1px solid #9eb5b0; border-radius:8px; padding:5px 9px; font-size:13px; font-weight:700; text-decoration:none; }
 #windMapPage .wm-no-public-data .wm-operator-link { color:white; background:#126c61; border-color:#126c61; }
@@ -86,7 +86,11 @@ body:has(.wm-map-expanded) { overflow:hidden; }
 .wm-milestone,.wm-history { padding:10px 0; border-bottom:1px solid var(--wm-line); }
 .wm-milestone small { color:var(--wm-muted); font-size:12px; }
 @media(max-width:1000px) { .wm-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .wm-grid { grid-template-columns:1fr; } }
-@media(max-width:520px) { .wm-map-help { order:1; flex-basis:100%; } }
+@media(max-width:520px) {
+  .wm-map-help { order:1; flex-basis:100%; }
+  .wm-map.wm-map-expanded .wm-map-help { display:none; }
+  #windMapPage .wm-map-expanded .wm-zoom-controls select { width:108px; }
+}
 @media(max-height:480px) and (orientation:landscape) {
   .wm-map.wm-map-expanded .wm-map-help { display:none; }
   .wm-map.wm-map-expanded .wm-map-toolbar { padding:4px 8px; justify-content:flex-start; }
