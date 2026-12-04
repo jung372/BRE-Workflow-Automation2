@@ -184,10 +184,29 @@
   const loader = createLoader();
   let state = null, generation = 0, activeRoute = null, scrollY = 0, sdkPromise = null, lastRouteHash = null, cleanupMap = () => {};
   document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
-    const expanded = content.querySelector('.wm-map-expanded .wm-expand');
-    if (expanded) { event.preventDefault(); expanded.click(); }
+    const expanded = content.querySelector('.wm-map-expanded');
+    if (!expanded || expanded.inert) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      expanded.querySelector('.wm-expand').click();
+    } else if (event.key === 'Tab') {
+      const controls = [...expanded.querySelectorAll('a[href], button, select, [tabindex="0"]')]
+        .filter(control => !control.disabled && control.getClientRects().length);
+      const current = document.activeElement;
+      if (controls.length && (!controls.includes(current) || current === (event.shiftKey ? controls[0] : controls.at(-1)))) {
+        event.preventDefault();
+        (event.shiftKey ? controls.at(-1) : controls[0]).focus();
+      }
+    }
   });
+
+  function operatorMapLink(label) {
+    const anchor = link(label, 'http://127.0.0.1:8974/#map-view');
+    anchor.className = 'wm-operator-link';
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    return anchor;
+  }
 
   function mapFrame() {
     const frame = el('div', null, 'wm-map');
@@ -197,10 +216,7 @@
     toolbar.setAttribute('role', 'group');
     toolbar.setAttribute('aria-label', '지도 조작');
     const actions = el('div', null, 'wm-map-actions');
-    const operatorLink = link('운영 PC에서 발전소 검색 ↗', 'http://127.0.0.1:8974/#map-view');
-    operatorLink.className = 'wm-operator-link';
-    operatorLink.target = '_blank';
-    operatorLink.rel = 'noopener noreferrer';
+    const operatorLink = operatorMapLink('운영 PC에서 발전소 검색 ↗');
     const toggle = el('button', '지도 크게 보기', 'wm-expand');
     toggle.type = 'button';
     toggle.setAttribute('aria-pressed', 'false');
@@ -208,7 +224,9 @@
       const expanded = frame.classList.toggle('wm-map-expanded');
       toggle.setAttribute('aria-pressed', String(expanded));
       toggle.textContent = expanded ? '지도 닫기' : '지도 크게 보기';
-      if (!expanded) {
+      if (expanded) {
+        toggle.focus({ preventScroll: true });
+      } else {
         (returnFocus || toggle).focus({ preventScroll: true });
         returnFocus = null;
       }
@@ -685,8 +703,12 @@
     const status = el('div', null, 'wm-map-status');
     const statusMessage = el('p', null, 'wm-map-status-message');
     statusMessage.setAttribute('role', 'status');
+    const statusActions = el('div', null, 'wm-status-actions');
+    const operator = operatorMapLink('운영 지도 열기 ↗');
+    operator.hidden = true;
     const retry = el('button', '공개 자료 다시 확인'); retry.type = 'button'; retry.hidden = true;
-    status.append(statusMessage, retry);
+    statusActions.append(operator, retry);
+    status.append(statusMessage, statusActions);
     content.replaceChildren(el('h1', '풍력대동여지도'), status, map.frame);
     async function loadOverview(reload) {
       statusMessage.textContent = '공개 발전소 자료를 확인하고 있습니다…';
@@ -715,13 +737,14 @@
         if (ticket !== generation) return;
         const unpublished = error instanceof UnpublishedSnapshot;
         statusMessage.textContent = unpublished
-          ? '공개 발전소 자료 게시 전입니다. 운영 PC에서 발전소 위치와 허가 이력을 조회할 수 있습니다.'
-          : '공개 발전소 자료를 불러오지 못했습니다. 운영 PC의 지도는 별도로 열 수 있습니다.';
+          ? '공개 지도는 현재 시·도 경계를 제공합니다. 운영 PC에서 발전소 위치와 허가 이력을 조회할 수 있습니다.'
+          : '공개 발전소 자료를 불러오지 못했습니다. 운영 PC에서는 발전소 위치와 허가 이력을 조회할 수 있습니다.';
         map.expandedStatus.textContent = unpublished
           ? '시·도 경계 · 공개 발전소 자료 게시 전'
           : '시·도 경계 · 공개 발전소 자료 연결 오류';
         retry.disabled = false;
         retry.hidden = false;
+        operator.hidden = false;
       }
     }
     retry.onclick = () => loadOverview(true);
