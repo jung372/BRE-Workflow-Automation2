@@ -51,6 +51,15 @@ test('expanded view is retained on project links and on return to the map',()=>{
   assert.equal(N.parseRoute(W.buildHash(W.readFilters(detail.params))).params.get('view'),'large');
   assert.equal(W.readFilters(new URLSearchParams('view=unknown')).view,undefined);
 });
+test('the province map zoom and center round trip without changing project filters',()=>{
+  const filters=W.readFilters(new URLSearchParams('view=large&region=47&mapZoom=2.15&mapX=425&mapY=245'));
+  assert.equal(filters.mapZoom,2.15);
+  assert.equal(filters.mapX,425);
+  assert.equal(filters.mapY,245);
+  assert.deepEqual(W.readFilters(N.parseRoute(W.buildHash(filters,'siru')).params),filters);
+  assert.equal(W.readFilters(new URLSearchParams('mapZoom=9&mapX=0&mapY=0')).mapZoom,undefined);
+  assert.equal(W.readFilters(new URLSearchParams('mapZoom=2&mapX=651&mapY=NaN')).mapX,325);
+});
 test('invalid filter values use bounded defaults',()=>{
   const f=W.readFilters(new URLSearchParams('region=../x&scope=__proto__&lat=999&lng=0&level=-1'));
   assert.equal(f.region,'KR');assert.equal(f.scope,'all');assert.equal(f.lat,36.1);assert.equal(f.level,12);

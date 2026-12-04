@@ -65,6 +65,7 @@ body:has(.wm-map-expanded) { overflow:hidden; }
 #windMapPage .wm-map-status-message { margin:0; flex:1 1 260px; color:var(--wm-muted); font-size:12px; }
 #windMapPage .wm-map-status button { min-height:30px; padding:3px 7px; font-size:12px; }
 #windMapPage .wm-operator-link { display:inline-flex; align-items:center; min-height:44px; color:#126c61; background:white; border:1px solid #9eb5b0; border-radius:8px; padding:5px 9px; font-size:13px; font-weight:700; text-decoration:none; }
+#windMapPage .wm-no-public-data .wm-operator-link { color:white; background:#126c61; border-color:#126c61; }
 #windMapPage .wm-operator-link[hidden] { display:none; }
 .wm-empty,.wm-loading { padding:40px 0; font-size:18px; }
 .wm-footnote { margin:20px 0 0; font-size:11px; word-break:break-all; }

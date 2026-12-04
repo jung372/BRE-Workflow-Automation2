@@ -22,15 +22,17 @@
       return raw !== null && raw !== '' && Number.isFinite(value) && value >= min && value <= max ? value : fallback;
     };
     const view = params.get('view') === 'large' ? 'large' : undefined;
+    const mapZoom = number('mapZoom', 1, 1, 8);
     return { region: idOK(params.get('region')) ? params.get('region') : 'KR',
       scope: Object.hasOwn(SCOPES, params.get('scope')) ? params.get('scope') : 'all',
       q: (params.get('q') || '').slice(0, 120), lat: number('lat', 36.1, 32, 40),
       lng: number('lng', 127.8, 124, 132), level: Math.round(number('level', 12, 1, 14)),
+      ...(mapZoom > 1 ? { mapZoom, mapX: number('mapX', 325, 0, 650), mapY: number('mapY', 305, 0, 610) } : {}),
       ...(view ? { view } : {}) };
   }
   function buildHash(filters, projectId) {
     const p = new URLSearchParams();
-    for (const key of ['region', 'scope', 'q', 'lat', 'lng', 'level']) if (filters[key] !== undefined && filters[key] !== '') p.set(key, filters[key]);
+    for (const key of ['region', 'scope', 'q', 'lat', 'lng', 'level', 'mapZoom', 'mapX', 'mapY']) if (filters[key] !== undefined && filters[key] !== '') p.set(key, filters[key]);
     if (filters.view === 'large') p.set('view', 'large');
     return '#/wind-map' + (projectId && idOK(projectId) ? '/project/' + projectId : '') + '?' + p.toString();
   }
@@ -176,7 +178,7 @@
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       const [path, query = ''] = hash.split('?');
       const params = new URLSearchParams(query), current = new URLSearchParams(location.hash.split('?')[1] || '');
-      for (const key of ['lat', 'lng', 'level', 'q']) {
+      for (const key of ['lat', 'lng', 'level', 'q', 'mapZoom', 'mapX', 'mapY']) {
         if (current.has(key)) params.set(key, current.get(key)); else params.delete(key);
       }
       event.preventDefault(); location.hash = path + '?' + params.toString();
@@ -219,7 +221,7 @@
     toolbar.setAttribute('role', 'group');
     toolbar.setAttribute('aria-label', '지도 조작');
     const actions = el('div', null, 'wm-map-actions');
-    const operatorLink = operatorMapLink('발전소 검색 (운영 PC) ↗');
+    const operatorLink = operatorMapLink('운영 지도에서 발전소 찾기 ↗');
     const toggle = el('button', '지도 크게 보기', 'wm-expand');
     toggle.type = 'button';
     toggle.setAttribute('aria-pressed', 'false');
@@ -237,14 +239,20 @@
     function changeExpanded(expanded) {
       filters.view = expanded ? 'large' : undefined;
       setExpanded(expanded);
-      view.boundary.updateProjectLinks();
+      updateMapURL({ view: filters.view });
+    }
+    function updateMapURL(changes) {
       const [path, query] = location.hash.split('?');
       const params = new URLSearchParams(query);
-      if (expanded) params.set('view', 'large');
-      else params.delete('view');
+      for (const [key, value] of Object.entries(changes)) {
+        if (value === undefined) params.delete(key);
+        else params.set(key, value);
+      }
       const suffix = params.toString();
-      history.replaceState(history.state, '', path + (suffix ? '?' + suffix : ''));
+      const hash = path + (suffix ? '?' + suffix : '');
+      if (hash !== location.hash) history.replaceState(history.state, '', hash);
       lastRouteHash = location.hash;
+      view.boundary.updateProjectLinks();
     }
     toggle.onclick = () => changeExpanded(!frame.classList.contains('wm-map-expanded'));
     const mapHelp = el('span', '휠 또는 두 손가락으로 확대하고, 확대 후 끌어서 이동하세요.', 'wm-map-help');
@@ -257,7 +265,7 @@
     actions.append(toggle, operatorLink);
     toolbar.append(actions, mapHelp);
     frame.append(toolbar, status, viewport);
-    const view = { frame, viewport, toolbar, mapHelp, operatorLink, status, statusMessage, retry, setExpanded, openFrom(button) {
+    const view = { frame, viewport, toolbar, mapHelp, operatorLink, status, statusMessage, retry, setExpanded, updateMapURL, openFrom(button) {
       if (!frame.classList.contains('wm-map-expanded')) {
         returnFocus = button;
         changeExpanded(true);
@@ -326,8 +334,8 @@
         ? '대한민국 시·도 경계와 발전소 위치' : '대한민국 시·도 경계');
     }
     setProjects(projects);
-    let zoom = 1, centerX = 325, centerY = 305;
-    let interacted = false;
+    let zoom = filters.mapZoom ?? 1, centerX = filters.mapX ?? 325, centerY = filters.mapY ?? 305;
+    let interacted = zoom > 1;
     const zoomIn = el('button', '확대');
     const zoomOut = el('button', '축소');
     const reset = el('button', '전국 보기');
@@ -344,6 +352,7 @@
       centerX = (left + right) / 2;
       centerY = (top + bottom) / 2;
       updateView();
+      saveView();
     };
     function updateView() {
       const width = 650 / zoom, height = 610 / zoom;
@@ -352,6 +361,15 @@
       svg.setAttribute('viewBox', `${centerX - width / 2} ${centerY - height / 2} ${width} ${height}`);
       svg.classList.toggle('wm-pannable', zoom > 1);
       map.updateZoomButtons({ atMinimum: zoom === 1, atMaximum: zoom === 8, isDefault: zoom === 1 });
+    }
+    function saveView() {
+      const parameters = {
+        mapZoom: zoom === 1 ? undefined : Number(zoom.toFixed(8)),
+        mapX: zoom === 1 ? undefined : Number(centerX.toFixed(6)),
+        mapY: zoom === 1 ? undefined : Number(centerY.toFixed(6))
+      };
+      Object.assign(filters, parameters);
+      if (map.frame.isConnected && lastRouteHash === location.hash) map.updateMapURL(parameters);
     }
     function changeZoom(factor, anchorX = centerX, anchorY = centerY) {
       interacted = true;
@@ -366,8 +384,8 @@
     zoomIn.onclick = () => map.changeLevel(1);
     zoomOut.onclick = () => map.changeLevel(-1);
     reset.onclick = () => map.resetView();
-    map.changeLevel = step => changeZoom(1.5 ** step);
-    map.resetView = () => { province.value = ''; changeZoom(1 / zoom); };
+    map.changeLevel = step => { changeZoom(1.5 ** step); saveView(); };
+    map.resetView = () => { province.value = ''; changeZoom(1 / zoom); saveView(); };
     map.updateZoomButtons = ({ atMinimum, atMaximum, isDefault }) => {
       zoomIn.disabled = atMaximum;
       zoomOut.disabled = atMinimum;
@@ -383,16 +401,20 @@
       const anchor = new DOMPoint(clientX, clientY).matrixTransform(transform.inverse());
       changeZoom(factor, anchor.x, anchor.y);
     }
+    let wheelTimer;
     svg.addEventListener('wheel', event => {
       if (!event.deltaY) return;
       const zoomingIn = event.deltaY < 0;
       if (!map.frame.classList.contains('wm-map-expanded') && (zoomingIn ? zoom === 8 : zoom === 1)) return;
       event.preventDefault();
       zoomAt(zoomingIn ? 1.2 : 1 / 1.2, event.clientX, event.clientY);
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(saveView, 160);
     }, { passive: false });
     svg.addEventListener('dblclick', event => {
       if (event.target.closest('a')) return;
       zoomAt(1.5, event.clientX, event.clientY);
+      saveView();
     });
     svg.addEventListener('keydown', event => {
       if (event.target !== svg || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -407,11 +429,16 @@
         updateView();
       }
       event.preventDefault();
+      saveView();
     });
     let drag = null;
     let pinchDistance = 0;
     function pinch(event) {
-      if (event.touches.length !== 2) { pinchDistance = 0; return; }
+      if (event.touches.length !== 2) {
+        if (pinchDistance) saveView();
+        pinchDistance = 0;
+        return;
+      }
       event.preventDefault();
       drag = null;
       const first = event.touches[0], second = event.touches[1];
@@ -435,13 +462,17 @@
       centerY = drag.centerY - (event.clientY - drag.y) / drag.scale;
       updateView();
     });
-    svg.addEventListener('lostpointercapture', () => { drag = null; });
+    svg.addEventListener('lostpointercapture', () => {
+      if (drag) saveView();
+      drag = null;
+    });
     container.append(svg);
     map.centerOn = coordinate => {
       interacted = true;
       [centerX, centerY] = point(coordinate);
       zoom = Math.max(zoom, 4);
       updateView();
+      saveView();
     };
     return { container, setProjects, updateProjectLinks() {
       for (const marker of markers.children) marker.setAttribute('href', buildHash(filters, marker.dataset.projectId));
@@ -755,10 +786,11 @@
         if (ticket !== generation) return;
         const unpublished = error instanceof UnpublishedSnapshot;
         statusMessage.textContent = unpublished
-          ? '공개본에는 시·도 경계가 표시됩니다. 발전소 검색과 위치는 운영 PC에서 열 수 있습니다.'
-          : '공개 발전소 자료를 불러오지 못했습니다.';
+          ? '시·도 경계를 보고 있는 중입니다. 발전소 검색과 위치 핀은 운영 PC에서 운영 지도를 열면 표시됩니다.'
+          : '공개 발전소 자료 연결에 문제가 있습니다. 운영 PC에서 운영 지도를 바로 열 수 있습니다.';
+        map.frame.classList.toggle('wm-no-public-data', unpublished);
         retry.disabled = false;
-        retry.hidden = false;
+        retry.hidden = unpublished;
       }
     }
     retry.onclick = () => loadOverview(true);
