@@ -34,6 +34,10 @@ body:has(.wm-map-expanded) { overflow:hidden; }
 .wm-map-canvas { position:absolute; inset:0; height:100%; width:100%; }
 .wm-province-map { display:block; width:100%; height:100%; background:#eaf3f5; touch-action:pan-y; }
 .wm-province-container { position:absolute; inset:0; }
+.wm-boundary-notice { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; padding:12px; text-align:center; pointer-events:none; }
+.wm-boundary-notice[hidden] { display:none; }
+.wm-boundary-notice p { margin:0 0 6px; padding:4px 8px; border-radius:6px; background:#f7faf9; }
+.wm-boundary-notice button { pointer-events:auto; }
 .wm-province-map.wm-pannable { cursor:grab; touch-action:none; }
 .wm-map-expanded .wm-province-map { touch-action:none; }
 .wm-province-map.wm-pannable:active { cursor:grabbing; }

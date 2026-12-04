@@ -215,7 +215,6 @@
   function operatorMapLink(label) {
     const anchor = link(label, 'http://127.0.0.1:8974/#map-view');
     anchor.className = 'wm-operator-link';
-    anchor.target = '_blank';
     anchor.rel = 'noopener noreferrer';
     return anchor;
   }
@@ -309,7 +308,9 @@
   let boundarySource;
   function loadBoundarySource() {
     if (!boundarySource) boundarySource = (async () => {
-      const response = await fetch(BOUNDARY_URL);
+      const response = await fetch(BOUNDARY_URL, {
+        cache: 'no-cache', signal: AbortSignal.timeout?.(10000),
+      });
       if (!response.ok) throw new Error('시·도 경계를 불러올 수 없습니다.');
       const document = new DOMParser().parseFromString(await response.text(), 'image/svg+xml');
       const paths = [...document.querySelectorAll('svg > path[data-province][d]')];
@@ -329,13 +330,15 @@
     svg.setAttribute('tabindex', '0');
     svg.setAttribute('aria-describedby', 'wm-map-help');
     svg.classList.add('wm-province-map');
-    const background = document.createElementNS(ns, 'image');
-    background.setAttribute('href', BOUNDARY_URL);
-    background.setAttribute('width', '650');
-    background.setAttribute('height', '610');
     const boundaries = document.createElementNS(ns, 'g');
     const markers = document.createElementNS(ns, 'g');
-    svg.append(background, boundaries, markers);
+    svg.append(boundaries, markers);
+    const boundaryNotice = el('div', null, 'wm-boundary-notice');
+    const boundaryMessage = el('p', null);
+    boundaryMessage.setAttribute('role', 'status');
+    const boundaryRetry = el('button', '시·도 경계 다시 불러오기');
+    boundaryRetry.type = 'button';
+    boundaryNotice.append(boundaryMessage, boundaryRetry);
     const point = ({ longitude, latitude }) => [(longitude - 124.1) * 80 + 5, (38.85 - latitude) * 95 + 12];
     function setProjects(items) {
       markers.replaceChildren();
@@ -516,8 +519,16 @@
       const name = event.target.dataset.province;
       if (name && !suppressProvinceClick) selectProvince(name);
     });
-    loadBoundarySource().then(source => {
-      if (!source) return;
+    async function renderBoundaries() {
+      boundaryNotice.hidden = false;
+      boundaryMessage.textContent = '시·도 경계를 불러오고 있습니다…';
+      boundaryRetry.hidden = true;
+      const source = await loadBoundarySource();
+      if (!source) {
+        boundaryMessage.textContent = '시·도 경계를 불러오지 못했습니다.';
+        boundaryRetry.hidden = false;
+        return;
+      }
       for (const original of source.paths) {
         const path = document.createElementNS(ns, 'path');
         path.dataset.province = original.getAttribute('data-province');
@@ -534,10 +545,12 @@
         label.textContent = original.textContent;
         boundaries.append(label);
       }
-      background.remove();
+      boundaryNotice.hidden = true;
       highlightProvince();
-    });
-    container.append(svg);
+    }
+    boundaryRetry.onclick = renderBoundaries;
+    container.append(svg, boundaryNotice);
+    void renderBoundaries();
     map.centerOn = coordinate => {
       interacted = true;
       [centerX, centerY] = point(coordinate);
