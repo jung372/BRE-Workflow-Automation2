@@ -14,7 +14,7 @@
     ['경남', 286, 293, 419, 415], ['제주', 170, 514, 233, 549],
   ];
   const STATES = { unknown: '공개자료 미확인', not_applied: '신청 전', applied: '신청', reviewing: '협의 중', conditional: '조건부 의결', approved: '허가·인가', planned: '예정', notice_received: '착공계 접수', not_started: '미착공 확인', in_progress: '공사 중 확인', completed: '완료 확인', passed: '합격', failed: '불합격', conflict: '자료 상충' };
-  const EVENT_NAMES = { grant: '신규 허가', capacity_change: '용량 변경', registry_observation: '대장 확인', extend: '준비기간 연장', rename: '명칭 변경', transfer: '양수도', cancel: '허가취소', split_close: '분할 승계', merge_close: '통합 승계', approved_pending: '가결', business_commenced: '사업개시', validity_confirmed: '유효성 확인' };
+  const EVENT_NAMES = { grant: '신규 허가', capacity_change: '용량 변경', registry_observation: '대장 확인', extend: '준비기간 연장', rename: '명칭 변경', transfer: '양수도', cancel: '허가취소', split_close: '분할 승계', merge_close: '통합 승계', succession_close: '전부 양도에 따른 승계 종료', approved_pending: '가결', business_commenced: '사업개시', validity_confirmed: '유효성 확인' };
   const idOK = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value);
   function readFilters(params = new URLSearchParams()) {
     const number = (key, fallback, min, max) => {
@@ -197,7 +197,7 @@
     toolbar.setAttribute('role', 'group');
     toolbar.setAttribute('aria-label', '지도 조작');
     const actions = el('div', null, 'wm-map-actions');
-    const operatorLink = link('운영 PC에서 발전소 검색 ↗', 'http://127.0.0.1:8974/');
+    const operatorLink = link('발전소 지도 열기 (운영 PC) ↗', 'http://127.0.0.1:8974/#map-view');
     operatorLink.className = 'wm-operator-link';
     operatorLink.target = '_blank';
     operatorLink.rel = 'noopener noreferrer';
@@ -219,8 +219,10 @@
     toolbar.append(actions, mapHelp);
     frame.append(toolbar, viewport);
     return { frame, viewport, toolbar, mapHelp, operatorLink, openFrom(button) {
-      returnFocus = button;
-      toggle.click();
+      if (!frame.classList.contains('wm-map-expanded')) {
+        returnFocus = button;
+        toggle.click();
+      }
       toggle.focus({ preventScroll: true });
     } };
   }
@@ -680,38 +682,44 @@
     map.boundary = provinceMap([], filters, map);
     map.viewport.append(map.boundary.container);
     const status = el('div', null, 'wm-map-status');
-    const statusMessage = el('p', '공개 발전소 자료를 확인하고 있습니다…', 'wm-map-status-message');
+    const statusMessage = el('p', null, 'wm-map-status-message');
     statusMessage.setAttribute('role', 'status');
-    status.append(statusMessage);
+    const retry = el('button', '공개 자료 다시 확인'); retry.type = 'button'; retry.hidden = true;
+    status.append(statusMessage, retry);
     content.replaceChildren(el('h1', '풍력대동여지도'), status, map.frame);
-    try {
-      if (!state || force) state = await loader.load();
-      if (ticket !== generation) return;
-      let detail = null, detailError = null;
-      if (route.projectId) {
-        try { const loaded = await loader.detail(state, route.projectId); state = loaded.state; detail = loaded.detail; }
-        catch (error) { detailError = error.message; }
+    async function loadOverview(reload) {
+      statusMessage.textContent = '공개 발전소 자료를 확인하고 있습니다…';
+      retry.disabled = true;
+      try {
+        if (!state || reload) state = await loader.load();
+        if (ticket !== generation) return;
+        let detail = null, detailError = null;
+        if (route.projectId) {
+          try { const loaded = await loader.detail(state, route.projectId); state = loaded.state; detail = loaded.detail; }
+          catch (error) { detailError = error.message; }
+        }
+        if (ticket !== generation) return;
+        const focused = map.frame.contains(document.activeElement) ? document.activeElement : null;
+        content.replaceChildren();
+        renderOverview(state, filters, ticket, map);
+        map.operatorLink.hidden = true;
+        focused?.focus({ preventScroll: true });
+        if (detail) renderDetail(detail, filters);
+        else if (detailError) {
+          const box = el('div', null, 'wm-warning'); box.append(el('p', detailError), link('사업 목록으로 돌아가기', buildHash(filters))); content.prepend(box);
+        }
+        if (returning) requestAnimationFrame(() => root.scrollTo(0, scrollY));
+      } catch (error) {
+        if (ticket !== generation) return;
+        const unpublished = error instanceof UnpublishedSnapshot;
+        statusMessage.textContent = unpublished
+          ? '공개 발전소 자료 게시 전입니다. 운영 PC에서 발전소 위치와 허가 이력을 조회할 수 있습니다.'
+          : '공개 발전소 자료를 불러오지 못했습니다. 운영 PC의 지도는 별도로 열 수 있습니다.';
+        retry.disabled = false;
+        retry.hidden = false;
       }
-      if (ticket !== generation) return;
-      const focused = map.frame.contains(document.activeElement) ? document.activeElement : null;
-      content.replaceChildren();
-      renderOverview(state, filters, ticket, map);
-      map.operatorLink.hidden = true;
-      focused?.focus({ preventScroll: true });
-      if (detail) renderDetail(detail, filters);
-      else if (detailError) {
-        const box = el('div', null, 'wm-warning'); box.append(el('p', detailError), link('사업 목록으로 돌아가기', buildHash(filters))); content.prepend(box);
-      }
-      if (returning) requestAnimationFrame(() => root.scrollTo(0, scrollY));
-    } catch (error) {
-      if (ticket !== generation) return;
-      const unpublished = error instanceof UnpublishedSnapshot;
-      statusMessage.textContent = unpublished
-        ? '공개 발전소 자료 게시 전입니다. 지도 서버를 실행한 PC에서는 발전소 위치와 허가 이력을 조회할 수 있습니다.'
-        : '공개 발전소 자료를 불러오지 못했습니다. 운영 PC의 지도는 별도로 열 수 있습니다.';
-      const retry = el('button', '공개 자료 다시 확인'); retry.type = 'button';
-      retry.onclick = () => api.activate(route, true);
-      status.append(retry);
     }
+    retry.onclick = () => loadOverview(true);
+    await loadOverview(force);
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
