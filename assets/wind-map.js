@@ -264,6 +264,11 @@
       view.boundary.updateProjectLinks();
     }
     toggle.onclick = () => changeExpanded(!frame.classList.contains('wm-map-expanded'));
+    frame.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !frame.classList.contains('wm-map-expanded')) return;
+      event.preventDefault();
+      changeExpanded(false);
+    });
     const mapHelp = el('span', '시·도를 선택하거나 지도 확대·축소 버튼을 사용하세요.', 'wm-map-help');
     mapHelp.id = 'wm-map-help';
     const status = el('div', null, 'wm-map-status');

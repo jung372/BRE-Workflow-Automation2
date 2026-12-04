@@ -99,6 +99,8 @@ body:has(.wm-map-expanded) { overflow:hidden; }
   #windMapPage .wm-zoom-controls select { flex:1; width:108px; }
 }
 @media(max-height:480px) and (orientation:landscape) {
+  .wm-map:not(.wm-map-expanded) { height:auto; }
+  .wm-map:not(.wm-map-expanded) .wm-map-viewport { min-height:0; height:clamp(96px, calc(100vh - 140px), 240px); }
   .wm-map.wm-map-expanded .wm-map-help { display:none; }
   .wm-map.wm-map-expanded .wm-map-toolbar { padding:4px 8px; justify-content:flex-start; }
 }
