@@ -247,15 +247,11 @@
       }
     };
     function changeExpanded(expanded) {
-      if (!expanded && history.state?.windMapExpanded) {
-        history.back();
-        return;
-      }
       filters.view = expanded ? 'large' : undefined;
       setExpanded(expanded);
-      updateMapURL({ view: filters.view }, expanded);
+      updateMapURL({ view: filters.view });
     }
-    function updateMapURL(changes, opening = false) {
+    function updateMapURL(changes) {
       const [path, query] = location.hash.split('?');
       const params = new URLSearchParams(query);
       for (const [key, value] of Object.entries(changes)) {
@@ -264,10 +260,7 @@
       }
       const suffix = params.toString();
       const hash = path + (suffix ? '?' + suffix : '');
-      if (hash !== location.hash) {
-        if (opening) history.pushState({ ...history.state, windMapExpanded: true }, '', hash);
-        else history.replaceState(history.state, '', hash);
-      }
+      if (hash !== location.hash) history.replaceState(history.state, '', hash);
       lastRouteHash = location.hash;
       view.boundary.updateProjectLinks();
     }
@@ -864,11 +857,11 @@
         if (ticket !== generation) return;
         const unpublished = error instanceof UnpublishedSnapshot;
         statusMessage.textContent = unpublished
-          ? '공개 발전소 데이터는 발행 전입니다. 이 화면에서는 시·도를 확대할 수 있습니다. 발전소 검색은 운영 서버가 실행 중인 PC에서 열립니다.'
-          : '공개 발전소 자료를 불러오지 못했습니다. 시·도 지도는 계속 사용할 수 있습니다. 발전소 검색은 운영 서버가 실행 중인 PC에서 열립니다.';
+          ? '시·도 지도 사용 가능 · 공개 발전소 자료 발행 전'
+          : '공개 발전소 자료를 불러오지 못했습니다. 시·도 지도는 사용할 수 있습니다.';
         map.frame.classList.toggle('wm-no-public-data', unpublished);
         retry.disabled = false;
-        retry.hidden = unpublished;
+        retry.hidden = false;
       }
     }
     retry.onclick = () => loadOverview(true);
