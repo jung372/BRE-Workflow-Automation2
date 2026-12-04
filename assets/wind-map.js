@@ -636,12 +636,9 @@
     map.boundary = provinceMap([], filters, map);
     map.viewport.append(map.boundary.container);
     const status = el('div', null, 'wm-map-status');
-    const statusMessage = el('p', '공개 사업 자료를 확인하고 있습니다…', 'wm-warning');
-    const localMap = link('운영 PC에서 발전소 지도 열기', 'http://127.0.0.1:8974/');
-    localMap.target = '_blank'; localMap.rel = 'noopener noreferrer';
-    const operator = el('p', null, 'wm-muted');
-    operator.append(localMap, ' · 지도 서버를 실행한 PC에서 사업 검색, 위치, 허가 이력을 확인할 수 있습니다.');
-    status.append(statusMessage, operator);
+    const statusMessage = el('p', '공개 발전소 자료를 확인하고 있습니다…', 'wm-map-status-message');
+    statusMessage.setAttribute('role', 'status');
+    status.append(statusMessage);
     content.replaceChildren(el('h1', '풍력대동여지도'), status, map.frame);
     try {
       if (!state || force) state = await loader.load();
@@ -665,12 +662,19 @@
       if (ticket !== generation) return;
       const unpublished = error instanceof UnpublishedSnapshot;
       statusMessage.textContent = unpublished
-        ? '공개 사업 자료는 발행 검토 중입니다. 발전소 위치와 사업 검색은 아래 운영 PC 지도에서 이용할 수 있습니다.'
+        ? '공개 발전소 자료가 아직 게시되지 않았습니다. 공개 지도에서 시·도 경계를 확대해 볼 수 있습니다.'
         : '공개 발전사업 자료를 불러오지 못했습니다. 잠시 후 다시 시도하세요.';
       if (!unpublished) {
-        const retry = el('button', '다시 불러오기'); retry.type = 'button'; retry.onclick = () => api.activate(route, true);
-        status.insertBefore(retry, operator);
+        const retry = el('button', '다시 불러오기'); retry.type = 'button';
+        retry.onclick = () => api.activate(route, true);
+        status.append(retry);
       }
+      const localMap = link('운영 PC에서 발전소 지도 열기 ↗', 'http://127.0.0.1:8974/');
+      localMap.className = 'wm-operator-link';
+      localMap.target = '_blank'; localMap.rel = 'noopener noreferrer';
+      const operator = el('div', null, 'wm-operator-access');
+      operator.append(localMap, el('small', '지도 서버를 실행한 PC에서 발전소 위치, 사업 검색, 허가 이력을 조회할 수 있습니다.'));
+      status.append(operator);
     }
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
