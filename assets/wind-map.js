@@ -229,7 +229,7 @@
     toolbar.setAttribute('role', 'group');
     toolbar.setAttribute('aria-label', '지도 조작');
     const actions = el('div', null, 'wm-map-actions');
-    const operatorLink = operatorMapLink('운영 PC에서 발전소 검색');
+    const operatorLink = operatorMapLink('발전소 지도 열기 (운영 PC)');
     operatorLink.setAttribute('aria-describedby', 'wm-map-status-message');
     const toggle = el('button', '지도 크게 보기', 'wm-expand');
     toggle.type = 'button';
@@ -514,7 +514,7 @@
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave']) svg.addEventListener(type, endDrag);
     boundaries.addEventListener('click', event => {
       const name = event.target.dataset.province;
-      if (name && name !== province.value && !suppressProvinceClick) selectProvince(name);
+      if (name && !suppressProvinceClick) selectProvince(name);
     });
     loadBoundarySource().then(source => {
       if (!source) return;
@@ -857,7 +857,7 @@
         if (ticket !== generation) return;
         const unpublished = error instanceof UnpublishedSnapshot;
         statusMessage.textContent = unpublished
-          ? '시·도 지도 사용 가능 · 공개 발전소 자료 발행 전'
+          ? '공개 발전소 자료 발행 전입니다. 사업 검색·위치·상세는 운영 PC에서 확인할 수 있습니다.'
           : '공개 발전소 자료를 불러오지 못했습니다. 시·도 지도는 사용할 수 있습니다.';
         map.frame.classList.toggle('wm-no-public-data', unpublished);
         retry.disabled = false;
