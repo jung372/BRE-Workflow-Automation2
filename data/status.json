@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-05 12:00:05",
+  "checked_at": "2026-12-05 13:00:05",
   "sites": [
     {
       "id": "notice",
@@ -101,7 +101,7 @@
     {
       "id": "BLMU",
       "name": "BLMU",
-      "status": "Offline",
+      "status": "Online",
       "url": "http://d243101.connect.ammonit.com/"
     },
     {
