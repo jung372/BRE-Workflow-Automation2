@@ -6,6 +6,7 @@ paywall bypass, or search-result text is sent to the summarizer.
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta, timezone
+from itertools import zip_longest
 import json
 import re
 import threading
@@ -138,7 +139,14 @@ class SearchCollector(PublicCollector):
                 code = str(exc) if isinstance(exc, SourceError) else "SEARCH_REQUEST_OR_PARSE_FAILED"
                 errors[code] += 1; stat["status"] = code
         links = list(found)
-        if len(links) > maximum: saturated = True
+        if len(links) > maximum:
+            saturated = True
+            if source.get("industry") == "wind":
+                # Spread the publisher-fetch budget across topics before fetching more from any one topic.
+                by_query = {query: [] for query in queries}
+                for link, query in found.items():
+                    by_query[query].append(link)
+                links = [link for batch in zip_longest(*by_query.values()) for link in batch if link is not None]
         publisher_stats = {}
         def extract(url):
             try:

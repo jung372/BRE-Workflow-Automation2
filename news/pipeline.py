@@ -429,10 +429,6 @@ class Pipeline:
                 first_pass.append(pair)
                 seen_municipalities.update(names)
         summary_order = first_pass + later_pass
-        if self.profile.industry == "wind":
-            summary_order.sort(key=lambda pair: editorial_priority(pair[1][0]["wind_type"], pair[1][0]["developer_deal"],
-                                                                   prefer_common=True),
-                               reverse=True)
         for candidate_number, (event_id, members) in enumerate(summary_order):
             article = members[0]
             if candidate_number >= max_summaries or monotonic_time.monotonic() - summary_start >= summary_deadline:

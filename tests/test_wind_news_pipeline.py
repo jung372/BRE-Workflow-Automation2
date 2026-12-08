@@ -62,7 +62,9 @@ class PipelineTests(unittest.TestCase):
             ("동해 부유식 풍력 착공", "", "부유식 해상"),
             ("정부, 육·해상풍력 입찰 계획 발표", "해상풍력 입찰을 확대한다.", "공통"),
             ("정부, 재생에너지 입찰 계획 발표", "육상풍력과 해상풍력 일정을 공개했다.", "공통"),
+            ("재생에너지 계통 접속 기준 개편", "정부는 해상풍력 사업에도 새 기준을 적용한다.", "공통"),
             ("태백 발전단지 착공", "새 onshore wind 단지가 착공했다.", "육상"),
+            ("태백 가덕산풍력 증설 준공", "발전단지가 준공됐다.", "육상"),
         ]
         for title, text, expected in cases:
             with self.subTest(title=title):
@@ -100,6 +102,28 @@ class PipelineTests(unittest.TestCase):
             self.assertIn("부유식 해상", {item["wind_type"] for item in items})
             self.assertEqual(sum(c.get("publication_exclusion", {}).get("reason") == "offshore_daily_limit"
                                  for c in result["candidates"]), 2)
+
+    def test_daily_issue_can_publish_over_twelve_with_onshore_and_renewable_common_stories(self):
+        self.pipeline.policy.update(automatic_publication=True, review_mode="codex_oauth",
+                                    max_summary_candidates=13)
+        self.pipeline.summarizer = lambda article, config: {**summary(article, config), "validation_status": "CODEX_VERIFIED"}
+        onshore = ["태백 가덕산풍력 증설 준공", "홍천 산지 풍력발전단지 착공", "군위 육상 풍력 터빈 공급계약",
+                   "정선군 육상풍력 환경영향평가서 공개"]
+        common = ["재생에너지 계통 접속 기준 개편", "재생에너지 입찰시장 운영계획 공개",
+                  "한전, 재생에너지 출력제어 기준 발표", "재생에너지 직접 전력구매계약 체결 지원"]
+        offshore = ["동해 부유식 풍력 착공", "태안 해상풍력 발전단지 사고", "서해 해상풍력 PF 체결",
+                    "영광 해상풍력 발전사업 허가", "신안 해상풍력 상업운전", "고흥 해상풍력 공급계약"]
+        reports = [(title, title + " 결정이 발표됐다.", "11:00") for title in [*offshore, *onshore, *common]]
+        reports.extend([
+            ("정선군 육상풍력 주민 설명회", "주민을 대상으로 설명회를 개최했다.", "10:00"),
+            ("태양광 발전소 준공", "태양광 발전소가 준공됐다. 회사는 풍력 사업도 운영한다.", "12:00"),
+        ])
+        record = self.prepare(payload=self.wind_reports(reports))
+        items = record["payload"]["items"]
+        self.assertEqual(len(items), 13)
+        self.assertEqual(sum(item["wind_type"] == "육상" for item in items), 4)
+        self.assertEqual({item["headline"] for item in items if item["wind_type"] == "공통"}, set(common))
+        self.assertEqual(sum(item["wind_type"].endswith("해상") for item in items), 5)
 
     def test_event_day_official_notice_and_relevant_common_story_get_summary_slots(self):
         self.pipeline.policy.update(automatic_publication=True, review_mode="codex_oauth",

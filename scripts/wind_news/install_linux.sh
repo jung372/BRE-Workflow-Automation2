@@ -29,7 +29,11 @@ if not policy_path.exists():
 # Explicit user scope update: paid or unverified-access articles are excluded.
 # Preserve all other operator settings when upgrading an existing installation.
 config = json.loads(policy_path.read_text())
-config.setdefault('policy', {})['require_free_access'] = True
+policy = config.setdefault('policy', {})
+policy['require_free_access'] = True
+if policy.get('max_summary_candidates', 20) == 20:
+    defaults = json.loads((release / 'config' / 'wind_news_policy.json').read_text())
+    policy['max_summary_candidates'] = defaults['max_summary_candidates']
 collection = config['collection']
 if collection.get('provider') == 'public_publishers':
     sources = collection.setdefault('sources', [])

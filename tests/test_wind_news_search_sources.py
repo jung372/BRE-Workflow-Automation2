@@ -2,6 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 from datetime import datetime, timezone
+from urllib.parse import parse_qs, urlsplit
 
 from news.public_sources import PublicCollector, SourceError, parse_article
 from news.search_sources import SearchCollector, publisher_url, search_page
@@ -75,11 +76,33 @@ class IndustrySearchTests(unittest.TestCase):
                 config = {"industry": industry, "queries": existing.copy(), "sources": [SOURCE]}
                 PublicCollector(config, transport=object()).collect()
                 queries = search.call_args.args[0]["queries"]
-                wind_priority = ["육상풍력", "육상풍력 인허가", "육상풍력 입찰", "육상풍력 착공",
-                                 "육상풍력 고정가격계약", "육상풍력 설명회", "풍력 PPA",
-                                 "풍력 전력구매계약"] if industry == "wind" else []
-                self.assertEqual(queries, [*wind_priority, f"{sector} 개발사 매각", f"{sector} 개발권 인수", "기존 검색어"])
+                self.assertEqual(queries[-3:], [f"{sector} 개발사 매각", f"{sector} 개발권 인수", "기존 검색어"])
+                if industry == "wind":
+                    self.assertEqual(queries[0], "육상풍력")
+                    self.assertEqual(queries.count("육상풍력"), 1)
+                    self.assertTrue({"풍력단지 산지", "육상풍력 상업운전", "재생에너지 계통 접속", "재생에너지 PPA"}
+                                    <= set(queries[:-3]))
+                else:
+                    self.assertEqual(len(queries), 3)
                 self.assertEqual(config["queries"], existing)
+
+    def test_wind_publisher_budget_covers_each_query_when_the_first_query_is_full(self):
+        collector = SearchCollector({"queries": ["풍력", "재생에너지 입찰시장"], "search_max_articles": 10},
+                                    Transport([]), sleeper=lambda _: None)
+        def search(url, source):
+            query = parse_qs(urlsplit(url).query)["query"][0]
+            links = (f"/wind/{index}" for index in range(12)) if query == "풍력" else ("/common/1", "/common/2")
+            return "".join(f'<a class="news_tit" href="https://paper.kr{link}">기사</a>' for link in links), url
+
+        collector.fetch = search
+        collector.fetch_publisher = lambda url: (b"", url)
+        with patch("news.search_sources.parse_article", side_effect=lambda data, source, url: {
+                "url": url, "source_published_at": "2026-09-30T06:00:00+09:00"}):
+            result = collector.collect_source({**SOURCE, "industry": "wind"},
+                datetime(2026, 9, 29, tzinfo=timezone.utc), datetime(2026, 9, 30, tzinfo=timezone.utc))
+        self.assertEqual(result["source_results"][0]["attempted"], 10)
+        self.assertEqual([a["url"] for a in result["articles"] if "/common/" in a["url"]],
+                         ["https://paper.kr/common/1", "https://paper.kr/common/2"])
 
     def test_industry_scope_without_wind_word_and_company_false_positive(self):
         self.assertTrue(industry_relevant('모노파일 수주'))

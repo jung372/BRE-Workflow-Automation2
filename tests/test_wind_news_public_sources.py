@@ -98,6 +98,14 @@ class PublicSourceTests(unittest.TestCase):
         self.assertEqual(result['source_results'][0]['status'], 'success')
         self.assertFalse(transport.calls[0][1]['allow_redirects'])
 
+    def test_wind_rss_collects_relevant_common_news_without_a_wind_keyword(self):
+        headline = "재생에너지 계통 접속 신규 기준 발표"
+        article = page("재생에너지 발전사업에 적용하는 전력망 접속 기준을 공개했다. " * 5).replace(
+            "해상풍력 설치 완료".encode(), headline.encode())
+        rss = feed().replace("풍력 설치".encode(), headline.encode())
+        result, _ = self.collect([Response(rss), Response(article)])
+        self.assertEqual([a["title"] for a in result["articles"]], [headline])
+
     def test_visible_paywall_and_short_teaser_excluded(self):
         for body in ['로그인 후 기사를 읽을 수 있습니다. ' * 10,
                      '<div class="paywall">구독 전용</div>' + '안내' * 100,

@@ -47,6 +47,11 @@ _RND = re.compile(
 _COMMERCIAL = re.compile(r"착공|준공|상업\s*(?:운전|가동)|인허가|입찰|수주|"
                          r"양산|공급\s*계약|금융\s*종결|정책\s*(?:발표|개편)")
 _ONSHORE_WIND = re.compile(r"육상\s*풍력|\b(?:onshore|land[- ]based)\s+wind\b", re.I)
+_LAND_WIND = re.compile(
+    r"(?:산지|산림|임야|능선|산간|고원)(?:에|의| 내)?\s*(?:설치하는\s*|조성하는\s*)?풍력|"
+    r"풍력.{0,24}(?:산지\s*전용|산림\s*훼손|임도\s*개설)|"
+    r"(?:태백\s*가덕산|영양\s*풍력|대관령\s*풍력|제주\s*가시리\s*풍력)"
+)
 _OFFSHORE_WIND = re.compile(r"해상\s*(?:풍력|변전소)|모노파일|\boffshore\s+wind\b", re.I)
 _FLOATING_WIND = re.compile(r"부유식\s*(?:해상\s*)?풍력|\bfloating\s+(?:offshore\s+)?wind\b", re.I)
 _COMBINED_WIND = re.compile(r"(?:육(?:상)?\s*(?:[·ㆍ・/,&]|및|과|와)\s*해상|"
@@ -56,6 +61,14 @@ _WIND_COMMON_POLICY = re.compile(
     r"재생(?:에너지|\s*[eE]).{0,20}(?:허가|입찰|계약\s*시장|계통\s*접속)|"
     r"전기\s*사업.{0,25}(?:설비\s*용량|인허가)", re.I
 )
+_RENEWABLE_ENERGY = re.compile(r"(?:신\s*[·ㆍ・-]?\s*)?재생\s*에너지|재생\s*전력|\brenewable\s+(?:energy|power)\b", re.I)
+_RENEWABLE_COMMON_TOPIC = re.compile(
+    r"\b(?:RPS|PPA|RE100)\b|공급\s*의무|직접\s*전력\s*거래|전력\s*구매\s*계약|고정\s*가격\s*계약|"
+    r"입찰|인허가|전력망|계통|출력\s*제어|전력\s*시장|분산\s*에너지|가상\s*발전소|"
+    r"보급\s*(?:목표|계획)|전력\s*수급\s*기본\s*계획|전기\s*사업법|지원\s*(?:제도|정책)|"
+    r"주민\s*참여|이익\s*공유|에너지\s*전환", re.I
+)
+_SOLAR = re.compile(r"태양광|photovoltaic|solar\s*(?:power|panel|cell|farm|module)", re.I)
 OFFSHORE_WIND_TYPES = ("고정식 해상", "부유식 해상")
 
 
@@ -65,7 +78,9 @@ def article_lead(description="", text="", *, sentences=1):
 
 
 def classify_wind_type(title, description="", text=""):
-    for section in (title, article_lead(description), article_lead(text=text)):
+    sections = ((title, article_lead(description, text, sentences=2)),
+                (article_lead(description), ""), (article_lead(text=text), ""))
+    for section, context in sections:
         section = unicodedata.normalize("NFKC", section)
         onshore = _ONSHORE_WIND.search(section)
         floating = _FLOATING_WIND.search(section)
@@ -76,13 +91,27 @@ def classify_wind_type(title, description="", text=""):
             return "육상"
         if offshore:
             return "부유식 해상" if floating else "고정식 해상"
+        if _LAND_WIND.search(section):
+            return "육상"
+        if renewable_common_subject(section, context):
+            return "공통"
     return "공통"
+
+
+def renewable_common_subject(title, lead=""):
+    """Require a shared renewables topic in the headline or opening context."""
+    if _solar_only_headline(title):
+        return False
+    return bool((_RENEWABLE_ENERGY.search(title) and _RENEWABLE_COMMON_TOPIC.search(title + " " + lead))
+                or (_RENEWABLE_COMMON_TOPIC.search(title) and _RENEWABLE_ENERGY.search(lead)))
 
 
 def common_wind_subject(title, description="", text=""):
     lead = article_lead(description, text, sentences=2)
-    return (industry_relevant(title, lead)
-            or bool(_WIND_COMMON_POLICY.search(title) and industry_relevant("", description + " " + text)))
+    if _solar_only_headline(title):
+        return False
+    return (_wind_story(title + " " + lead) or renewable_common_subject(title, lead)
+            or bool(_WIND_COMMON_POLICY.search(title) and _wind_story(description + " " + text)))
 
 
 def editorial_priority(wind_type, is_developer_deal, *, prefer_common=False):
@@ -136,9 +165,18 @@ def industry_relevant(title, text="", industry="wind"):
         if (re.search(r"주가|급등|급락|상한가|하한가|목표가|특징주", title)
                 and not re.search(r"계약|수주|착공|준공|인허가|증설|공장|발전소|입찰|인수|매각", value)):
             return False
-        return bool(re.search(r"태양광|photovoltaic|solar\s*(?:power|panel|cell|farm|module)", value, re.I)
+        return bool(_SOLAR.search(value)
                     or (re.search(r"폴리실리콘|웨이퍼|인버터|페로브스카이트|탠덤\s*셀", value)
                         and re.search(r"발전|모듈|전지|재생에너지", value)))
+    return not _solar_only_headline(title) and (
+        _wind_story(value) or renewable_common_subject(title, article_lead(text=text, sentences=2)))
+
+
+def _solar_only_headline(title):
+    return bool(_SOLAR.search(title) and not (_RENEWABLE_ENERGY.search(title) or _wind_story(title)))
+
+
+def _wind_story(value):
     if re.search(r"풍력|풍황|wind\s*(power|farm|turbine)", value, re.I) or any(
             pattern.search(value) for pattern in (_ONSHORE_WIND, _OFFSHORE_WIND, _FLOATING_WIND)):
         return True

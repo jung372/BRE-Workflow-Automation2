@@ -19,6 +19,16 @@ from .official_wind import NOTICE_LOOKBACK, NOTICE_TZ, notice_event_date, notice
 from .relevance import industry_relevant
 
 
+WIND_SEARCH_QUERIES = (
+    "육상풍력", "육상풍력 인허가", "육상풍력 입찰", "육상풍력 착공",
+    "육상풍력 고정가격계약", "육상풍력 설명회", "육상풍력 준공", "육상풍력 상업운전",
+    "풍력단지 산지", "풍력단지 주민설명회", "풍력단지 환경영향평가",
+    "재생에너지 입찰시장", "재생에너지 계통 접속", "재생에너지 출력제어",
+    "재생에너지 PPA", "재생에너지 전력망", "재생에너지 주민참여",
+    "풍력 PPA", "풍력 전력구매계약",
+)
+
+
 class SourceError(Exception):
     pass
 
@@ -176,11 +186,10 @@ class PublicCollector:
     @staticmethod
     def discovery_match(text, source):
         industry = source.get("industry", "wind")
-        if industry == "solar":
+        if industry == "solar" or source["discovery"] == "rss":
             return industry_relevant(text, industry=industry)
-        if source["discovery"] == "rss":
-            return "풍력" in text
-        return bool(re.search(r"풍력|재생에너지|해상|터빈|해저케이블", text))
+        return (industry_relevant(text, industry=industry)
+                or bool(re.search(r"풍력|재생에너지|해상|터빈|해저케이블", text)))
 
     def discover(self, source, start, end):
         links, seen, saturated = [], set(), False
@@ -266,10 +275,8 @@ class PublicCollector:
                 from .search_sources import SearchCollector
                 sector = "태양광" if source["industry"] == "solar" else "풍력"
                 deal_queries = (f"{sector} 개발사 매각", f"{sector} 개발권 인수")
-                onshore_queries = ("육상풍력", "육상풍력 인허가", "육상풍력 입찰", "육상풍력 착공",
-                                   "육상풍력 고정가격계약", "육상풍력 설명회", "풍력 PPA",
-                                   "풍력 전력구매계약") if source["industry"] == "wind" else ()
-                queries = list(dict.fromkeys((*onshore_queries, *deal_queries, *self.config.get("queries", []))))
+                priority_queries = WIND_SEARCH_QUERIES if source["industry"] == "wind" else ()
+                queries = list(dict.fromkeys((*priority_queries, *deal_queries, *self.config.get("queries", []))))
                 searched = SearchCollector({**self.config, "queries": queries}, self.transport, self.clock, self.sleep)
                 searched.resolve = self.resolve
                 batch = searched.collect_source(source, start, end)
