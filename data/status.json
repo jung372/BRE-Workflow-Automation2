@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-08 09:00:06",
+  "checked_at": "2026-12-08 10:00:05",
   "sites": [
     {
       "id": "notice",
@@ -30,9 +30,18 @@
       "color": "#0ea5e9",
       "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M",
       "error": null,
-      "new_count": 0,
-      "new_items": [],
-      "total": 63
+      "new_count": 1,
+      "new_items": [
+        {
+          "num": "GW20260075",
+          "title": "정선 백전 풍력발전단지 조성사업",
+          "date": "2026-12-07",
+          "comp_date": "2026-12-07",
+          "status": "",
+          "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
+        }
+      ],
+      "total": 62
     },
     {
       "id": "kepco_notice",
