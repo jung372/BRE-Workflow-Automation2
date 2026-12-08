@@ -23,6 +23,7 @@ SUCCESS = {"success", "success_zero"}
 DAILY_CALL_LIMIT = "CODEX_DAILY_CALL_LIMIT"
 RETRY_HELD_REASON = "일일 호출 한도로 보류된 태양광 기사를 재검증하여 추가 게시"
 WIND_ADDENDUM_REASON = "육상풍력 공식 설명회와 풍력 공통 정책 기사를 추가 게시"
+WIND_DAILY_TARGET = 13
 PUBLIC_ITEM_FIELDS = {"event_id", "representative_article_id", "headline", "summary", "primary_category", "tags", "source_name", "source_url", "source_published_at", "timestamp_basis", "evidence_scope", "project_name", "companies", "region", "wind_type", "solar_type", "contract_stage", "late_arrival", "amount", "currency", "capacity", "capacity_unit", "event_date"}
 EDITABLE_FIELDS = {"headline", "summary", "primary_category", "tags", "project_name", "companies", "region", "wind_type", "solar_type", "contract_stage"}
 
@@ -114,10 +115,35 @@ def automatic_allowed(policy):
     return bool(policy.get("automatic_publication") and gate.get("approved") and gate.get("private_days", 0) >= 7 and gate.get("evaluated_article_pairs", 0) >= 200 and gate.get("evaluated_events", 0) >= 50 and gate.get("verified_representatives", 0) >= 50 and gate.get("merge_precision", 0) >= .95 and gate.get("merge_recall", 0) >= .90 and gate.get("stage_merge_errors", 1) == 0 and gate.get("fact_match_rate", 0) == 1)
 
 
+def publication_limits(policy, industry):
+    max_items = min(15, max(0, int(policy.get("max_items", 15))))
+    offshore_limit = min(max_items, max(0, int(policy.get("max_offshore_items", 5)))) if industry == "wind" else max_items
+    return max_items, offshore_limit
+
+
+def wind_daily_order(ordered, wind_type, max_items, offshore_limit):
+    """Keep onshore priority while leaving room for offshore coverage in a full issue."""
+    if max_items < WIND_DAILY_TARGET or len(ordered) <= WIND_DAILY_TARGET:
+        return ordered
+    non_offshore_first = WIND_DAILY_TARGET - offshore_limit
+    if non_offshore_first <= 0 or not offshore_limit:
+        return ordered
+    onshore, common, offshore = [], [], []
+    for entry in ordered:
+        kind = wind_type(entry)
+        if kind == "육상":
+            onshore.append(entry)
+        elif kind in OFFSHORE_WIND_TYPES:
+            offshore.append(entry)
+        else:
+            common.append(entry)
+    first_common = max(0, non_offshore_first - len(onshore))
+    return onshore + common[:first_common] + offshore[:offshore_limit] + common[first_common:] + offshore[offshore_limit:]
+
+
 def select_public_items(candidates, policy, *, industry, retained=()):
     """Apply editorial priority and daily limits to a single edition."""
-    max_items = min(15, max(0, int(policy.get("max_items", 15))))
-    max_offshore_items = min(max_items, max(0, int(policy.get("max_offshore_items", 5)))) if industry == "wind" else max_items
+    max_items, max_offshore_items = publication_limits(policy, industry)
     selected = list(retained)
     retained_ids = {item["event_id"] for item in retained}
     municipalities = {name: item["event_id"] for item in retained for name in headline_municipalities(item["headline"])}
@@ -127,10 +153,13 @@ def select_public_items(candidates, policy, *, industry, retained=()):
         wind_type = candidate["item"].get("wind_type")
         return (*editorial_priority(wind_type, candidate.get("developer_deal")), wind_type not in OFFSHORE_WIND_TYPES)
 
-    for candidate in sorted(candidates, key=priority, reverse=True):
+    for candidate in candidates:
         candidate.pop("publication_exclusion", None)
-        if not candidate["approved"] or candidate["item"]["event_id"] in retained_ids:
-            continue
+    ordered = sorted((c for c in candidates if c["approved"] and c["item"]["event_id"] not in retained_ids),
+                     key=priority, reverse=True)
+    if industry == "wind":
+        ordered = wind_daily_order(ordered, lambda c: c["item"]["wind_type"], max_items, max_offshore_items)
+    for candidate in ordered:
         item = candidate["item"]
         names = headline_municipalities(item["headline"])
         overlap = names & municipalities.keys()
@@ -428,6 +457,10 @@ class Pipeline:
             else:
                 first_pass.append(pair)
                 seen_municipalities.update(names)
+        if self.profile.industry == "wind":
+            max_items, offshore_limit = publication_limits(self.policy, self.profile.industry)
+            first_pass = wind_daily_order(first_pass, lambda pair: pair[1][0]["wind_type"],
+                                          min(max_items, max_summaries), offshore_limit)
         summary_order = first_pass + later_pass
         for candidate_number, (event_id, members) in enumerate(summary_order):
             article = members[0]

@@ -110,7 +110,9 @@ class PipelineTests(unittest.TestCase):
         onshore = ["태백 가덕산풍력 증설 준공", "홍천 산지 풍력발전단지 착공", "군위 육상 풍력 터빈 공급계약",
                    "정선군 육상풍력 환경영향평가서 공개"]
         common = ["재생에너지 계통 접속 기준 개편", "재생에너지 입찰시장 운영계획 공개",
-                  "한전, 재생에너지 출력제어 기준 발표", "재생에너지 직접 전력구매계약 체결 지원"]
+                  "한전, 재생에너지 출력제어 기준 발표", "재생에너지 직접 전력구매계약 체결 지원",
+                  "재생에너지 주민 참여 수익 배분 확대", "재생에너지 보급 목표 상향",
+                  "재생에너지 설비 전력망 보강", "재생에너지 이익공유 조례 공포"]
         offshore = ["동해 부유식 풍력 착공", "태안 해상풍력 발전단지 사고", "서해 해상풍력 PF 체결",
                     "영광 해상풍력 발전사업 허가", "신안 해상풍력 상업운전", "고흥 해상풍력 공급계약"]
         reports = [(title, title + " 결정이 발표됐다.", "11:00") for title in [*offshore, *onshore, *common]]
@@ -122,7 +124,9 @@ class PipelineTests(unittest.TestCase):
         items = record["payload"]["items"]
         self.assertEqual(len(items), 13)
         self.assertEqual(sum(item["wind_type"] == "육상" for item in items), 4)
-        self.assertEqual({item["headline"] for item in items if item["wind_type"] == "공통"}, set(common))
+        selected_common = {item["headline"] for item in items if item["wind_type"] == "공통"}
+        self.assertEqual(len(selected_common), 4)
+        self.assertLessEqual(selected_common, set(common))
         self.assertEqual(sum(item["wind_type"].endswith("해상") for item in items), 5)
 
     def test_event_day_official_notice_and_relevant_common_story_get_summary_slots(self):
