@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-09 18:00:04",
+  "checked_at": "2026-12-09 19:00:04",
   "sites": [
     {
       "id": "notice",
@@ -30,8 +30,16 @@
       "color": "#0ea5e9",
       "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M",
       "error": null,
-      "new_count": 1,
+      "new_count": 3,
       "new_items": [
+        {
+          "num": "ME20260143",
+          "title": "영덕 솥발산 풍력발전사업",
+          "date": "2026-12-09",
+          "comp_date": "",
+          "status": "본협의(진행)",
+          "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
+        },
         {
           "num": "GW20260075",
           "title": "정선 백전 풍력발전단지 조성사업",
@@ -39,9 +47,17 @@
           "comp_date": "2026-12-07",
           "status": "",
           "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
+        },
+        {
+          "num": "ME20240052",
+          "title": "포항시 오천읍 오천 풍력발전단지 조성사업",
+          "date": "2024-06-14",
+          "comp_date": "2024-12-09",
+          "status": "본협의(완료)",
+          "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
         }
       ],
-      "total": 62
+      "total": 63
     },
     {
       "id": "kepco_notice",
