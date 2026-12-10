@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-11 07:00:11",
+  "checked_at": "2026-12-11 08:00:09",
   "sites": [
     {
       "id": "notice",
@@ -133,7 +133,7 @@
     {
       "id": "SIRU",
       "name": "SIRU",
-      "status": "Offline",
+      "status": "Online",
       "url": "https://d215027.connect.ammonit.com/"
     },
     {
