@@ -4,6 +4,8 @@ from decimal import Decimal
 import re
 import unicodedata
 
+from .municipalities import headline_municipalities
+
 
 RULE_VERSION = "news-event-evidence-v5"
 _ORGANIZATION = re.compile(r"[가-힣A-Za-z0-9·]{2,30}(?:발전|개발공사|건설|에너지|공사|중공업)")
@@ -24,6 +26,7 @@ _LOAN_BORROWERS = {
 _LOAN_ACTION = re.compile(r"대출|운전\s*자금.{0,10}(?:공급|지원)|(?:자금|금융)\s*(?:공급|지원|집행)")
 _OTHER_LOAN_NEWS = re.compile(r"인허가|허가|착공|준공|낙찰|상업\s*(?:운전|가동)|승인|종결|약정|예정|검토|철회|취소|무산|보류|부결|대출.{0,5}(?:않|못)|두\s*번째|추가\s*대출")
 _LOAN_AMOUNT = re.compile(r"(\d+(?:,\d{3})*(?:\.\d+)?)\s*(조|억|만)?\s*원")
+_QUOTED_PROJECT = re.compile(r"[‘'“\"]([^‘'’“”\"]{2,45})[’'”\"]\s*(?:발전\s*단지|발전\s*사업|프로젝트)")
 _KINDS = [
     ("cancellation", r"해지|취소|철회"), ("accident", r"사고|사망|부상|화재"),
     ("dispute", r"소송|주민\s*반대|분쟁|갈등"),
@@ -117,10 +120,12 @@ def _transition_loan(article, title, lead, industry):
     target = re.sub(r"\s+", "", borrower.group(1))
     context = re.sub(r"\[[^\]]+\]", "", title + " " + transaction)
     regions = {_REGION_ALIASES.get(x, x) for x in _REGIONS.findall(context)}
+    projects = {_project(name) for name in _QUOTED_PROJECT.findall(context) if _project(name)}
     return {"lender": lender_name, "target": target, "reported": reported,
             "published": published, "amounts": amounts, "first": bool(_INDUSTRY_FIRST.search(subject)),
             "working_capital": bool(re.search(r"운전\s*자금", title + " " + transaction)),
-            "platform": "플랫폼" in borrower.group(), "regions": regions,
+            "platform": "플랫폼" in borrower.group(), "regions": regions, "projects": projects,
+            "municipalities": headline_municipalities(context),
             "lead_grams": _grams(transaction)}
 
 
@@ -208,15 +213,14 @@ def same_event(left, right, industry="wind"):
             return False
         if abs((loan_a["published"] - loan_b["published"]).days) > 1:
             return False
-        if loan_a["regions"] and loan_b["regions"] and not loan_a["regions"] & loan_b["regions"]:
-            return False
+        for key in ("regions", "municipalities", "projects", "amounts"):
+            if loan_a[key] and loan_b[key] and not loan_a[key] & loan_b[key]:
+                return False
         if a["capacities"] and b["capacities"] and not a["capacities"] & b["capacities"]:
             return False
         for field in ("project_name", "event_date"):
             if left.get(field) and right.get(field) and left[field] != right[field]:
                 return False
-        if loan_a["amounts"] and loan_b["amounts"] and not loan_a["amounts"] & loan_b["amounts"]:
-            return False
         borrowers_a = {_entity(x) for x in left.get("companies", [])} - {loan_a["lender"], "nh證"}
         borrowers_b = {_entity(x) for x in right.get("companies", [])} - {loan_b["lender"], "nh證"}
         if borrowers_a and borrowers_b and not borrowers_a & borrowers_b:

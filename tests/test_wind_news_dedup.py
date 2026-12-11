@@ -157,6 +157,10 @@ class TransactionDedupTests(unittest.TestCase):
             self.assertFalse(same_event(original, self.report(other_title, edited, "other")))
         self.assertFalse(same_event(original, {**original, "title": "NH투자증권 지원 육상풍력단지 인허가 승인"}))
         self.assertFalse(same_event({**original, "project_name": "사업 A"}, {**original, "project_name": "사업 B"}))
+        self.assertFalse(same_event({**original, "text": loan.replace("전남", "전남 해남군")},
+                                    {**original, "text": loan.replace("전남", "전남 장흥군")}))
+        self.assertFalse(same_event({**original, "text": loan.replace("발전단지", "‘바람골’ 발전단지")},
+                                    {**original, "text": loan.replace("발전단지", "‘해오름’ 발전단지")}))
 
     def test_recount_reuses_full_cutoff_and_releases_slots_for_other_events(self):
         with tempfile.TemporaryDirectory() as temp:
