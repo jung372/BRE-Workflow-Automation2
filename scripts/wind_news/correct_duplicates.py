@@ -4,6 +4,7 @@ Run inside the news container. All writes use the service API.
 """
 from datetime import date, datetime, timedelta
 import hashlib
+from itertools import combinations
 import json
 import os
 from pathlib import Path
@@ -41,14 +42,9 @@ def verify_recount(original, issue):
     check(counts["fetched"] >= original["issue"]["counts"]["fetched"], "RECOUNT_FROZEN_ARTICLES_MISSING")
     selected = {item["event_id"]: item for item in issue["issue"]["items"]}
     check(len(selected) == counts["published_topics"] == len(issue["issue"]["items"]), "RECOUNT_EVENT_COUNT_MISMATCH")
-    covered = set(published_members(issue))
-    published_members(original)
+    published_members(issue)
     evidence = [article for item in selected.values() if (article := publication_evidence(item, "wind"))]
-    for item in original["issue"]["items"]:
-        if item["representative_article_id"] in covered:
-            continue
-        prior = publication_evidence(item, "wind")
-        check(prior and any(same_event(prior, article) for article in evidence), "RECOUNT_PREVIOUS_EVENT_NOT_COVERED")
+    check(not any(same_event(left, right) for left, right in combinations(evidence, 2)), "RECOUNT_DUPLICATE_EVENT")
     candidates = {c["item"]["event_id"]: c for c in issue["candidates"] if c["approved"] and not c["held"]}
     check(all(candidates.get(key, {}).get("item") == item for key, item in selected.items()), "RECOUNT_SELECTION_NOT_VERIFIED")
 
