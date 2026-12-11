@@ -119,7 +119,10 @@ def editorial_priority(wind_type, is_developer_deal, *, prefer_common=False):
 
 
 def representative_order(article):
+    loan = (article.get("news_anchor") or {}).get("loan")
+    headline = re.sub(r"\s+", "", article["title"])
     return (not article.get("developer_deal"), -article.get("trust_score", 0),
+            bool(loan and loan["target"] not in headline),
             -len(article.get("text", "")), -len(article.get("description", "")),
             article["source_published_at"], article["url"])
 

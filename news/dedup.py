@@ -5,7 +5,7 @@ import re
 import unicodedata
 
 
-RULE_VERSION = "news-event-evidence-v4"
+RULE_VERSION = "news-event-evidence-v5"
 _ORGANIZATION = re.compile(r"[가-힣A-Za-z0-9·]{2,30}(?:발전|개발공사|건설|에너지|공사|중공업)")
 _QUOTED = re.compile(r"[‘'“\"]([^‘'’“”\"\n]{12,180}(?:업무협약|양해각서)(?:\s*\(MOU\))?)[’'”\"]", re.I)
 _DATE = re.compile(r"(?:(\d{4})년\s*)?(?:(\d{1,2})월\s*)?(\d{1,2})일")
@@ -14,6 +14,16 @@ _ACTOR = re.compile(r"[가-힣A-Za-z0-9]{2,30}(?:발전|개발공사|건설|에�
 _REGIONS = re.compile(r"서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주|충청북도|충청남도|전라남도|전라북도|경상북도|경상남도")
 _REGION_ALIASES = dict(zip(("충청북도", "충청남도", "전라북도", "전라남도", "경상북도", "경상남도"), ("충북", "충남", "전북", "전남", "경북", "경남")))
 _CAPACITY = re.compile(r"(?<![\d.])(\d+(?:,\d{3})*(?:\.\d+)?)\s*(gw|mw|kw)(?![a-z])", re.I)
+_LENDER = re.compile(r"(?:nh\s*證|[가-힣a-z0-9]{1,20}(?:투자\s*증권|증권|은행))")
+_TRANSITION_LOAN = re.compile(r"전환\s*금융")
+_INDUSTRY_FIRST = re.compile(r"(?:증권\s*(?:업계|사)|은행\s*(?:업계|권)|금융\s*(?:업계|권))(?:에?서|의)?\s*(?:처음|최초|첫)|(?:증권\s*(?:업계|사)|은행\s*(?:업계|권)|금융\s*(?:업계|권))에서.{0,8}(?:처음|최초)")
+_LOAN_BORROWERS = {
+    "wind": re.compile(r"((?:육상|해상)\s*풍력).{0,48}?개발.{0,24}?(?:기업|업체|플랫폼|사)"),
+    "solar": re.compile(r"((?:(?:영농형|수상|지붕형|지상형)\s*)?태양광).{0,48}?개발.{0,24}?(?:기업|업체|플랫폼|사)"),
+}
+_LOAN_ACTION = re.compile(r"대출|운전\s*자금.{0,10}(?:공급|지원)|(?:자금|금융)\s*(?:공급|지원|집행)")
+_OTHER_LOAN_NEWS = re.compile(r"인허가|허가|착공|준공|낙찰|상업\s*(?:운전|가동)|승인|종결|약정|예정|검토|철회|취소|무산|보류|부결|대출.{0,5}(?:않|못)|두\s*번째|추가\s*대출")
+_LOAN_AMOUNT = re.compile(r"(\d+(?:,\d{3})*(?:\.\d+)?)\s*(조|억|만)?\s*원")
 _KINDS = [
     ("cancellation", r"해지|취소|철회"), ("accident", r"사고|사망|부상|화재"),
     ("dispute", r"소송|주민\s*반대|분쟁|갈등"),
@@ -77,6 +87,43 @@ def _project(value):
     return re.sub(r"[^가-힣a-z0-9]", "", value)
 
 
+def _transition_loan(article, title, lead, industry):
+    """Find the reported transaction behind a first-of-industry milestone."""
+    if _OTHER_LOAN_NEWS.search(title):
+        return None
+    # Support a generic headline when the publisher's introduction names the
+    # transaction. Keep later policy background out of matching.
+    borrower_pattern = _LOAN_BORROWERS[industry]
+    sentences = re.split(r"(?<=[다요])\.\s+", lead, maxsplit=9)[:9]
+    transaction = max((sentence for sentence in sentences
+                       if borrower_pattern.search(sentence) and _LOAN_ACTION.search(sentence)),
+                      key=lambda sentence: ("플랫폼" in sentence, bool(_DATE.search(sentence))), default="")
+    intro = " ".join(sentences)
+    subject = title + " " + intro
+    borrower = borrower_pattern.search(transaction) or borrower_pattern.search(title)
+    lender = _LENDER.search(title) or _LENDER.search(transaction)
+    if not (lender and borrower and _TRANSITION_LOAN.search(subject) and _LOAN_ACTION.search(subject)):
+        return None
+    if _OTHER_LOAN_NEWS.search(transaction):
+        return None
+    from .pipeline import KST, instant
+
+    lender_name = company(lender.group()).replace("nh證", "nh투자증권")
+    published = instant(article["source_published_at"]).astimezone(KST).date()
+    reported = (_event_date(transaction, published)
+                if re.search(r"밝혔|발표했|전했|알렸", transaction) else None)
+    amounts = {Decimal(n.replace(",", "")) * {None: 1, "만": 10**4, "억": 10**8, "조": 10**12}[unit or None]
+               for n, unit in _LOAN_AMOUNT.findall(title + " " + transaction)}
+    target = re.sub(r"\s+", "", borrower.group(1))
+    context = re.sub(r"\[[^\]]+\]", "", title + " " + transaction)
+    regions = {_REGION_ALIASES.get(x, x) for x in _REGIONS.findall(context)}
+    return {"lender": lender_name, "target": target, "reported": reported,
+            "published": published, "amounts": amounts, "first": bool(_INDUSTRY_FIRST.search(subject)),
+            "working_capital": bool(re.search(r"운전\s*자금", title + " " + transaction)),
+            "platform": "플랫폼" in borrower.group(), "regions": regions,
+            "lead_grams": _grams(transaction)}
+
+
 def event_anchor(article, industry="wind"):
     """Use the subject and lead, not historical stages deep in the article.
 
@@ -137,7 +184,8 @@ def event_anchor(article, industry="wind"):
             projects.add(name)
     types = ("부유식", "육상", "고정식") if industry == "wind" else ("영농형", "수상", "지붕", "건물일체형", "지상형")
     subtype = next((x for section in (title, lead) for x in types if x in section), "")
-    return {"meeting": _named_meeting(article), "actors": actors, "regions": regions, "capacities": capacities, "projects": projects,
+    loan = _transition_loan(article, title, lead, industry)
+    return {"meeting": _named_meeting(article), "loan": loan, "actors": actors, "regions": regions, "capacities": capacities, "projects": projects,
             "kind": kind, "status": status, "date": event_day, "subtype": subtype,
             "grams": _grams(subject), "title_grams": _grams(title)}
 
@@ -149,6 +197,39 @@ def same_event(left, right, industry="wind"):
         return same_agreement(left, right)
     a = left.get("news_anchor") or event_anchor(left, industry)
     b = right.get("news_anchor") or event_anchor(right, industry)
+    loan_a, loan_b = a.get("loan"), b.get("loan")
+    if (loan_a and _OTHER_LOAN_NEWS.search(_normalized(right["title"]))
+            or loan_b and _OTHER_LOAN_NEWS.search(_normalized(left["title"]))):
+        return False
+    if loan_a and loan_b:
+        if any(loan_a[key] != loan_b[key] for key in ("lender", "target")):
+            return False
+        if loan_a["reported"] and loan_b["reported"] and loan_a["reported"] != loan_b["reported"]:
+            return False
+        if abs((loan_a["published"] - loan_b["published"]).days) > 1:
+            return False
+        if loan_a["regions"] and loan_b["regions"] and not loan_a["regions"] & loan_b["regions"]:
+            return False
+        if a["capacities"] and b["capacities"] and not a["capacities"] & b["capacities"]:
+            return False
+        for field in ("project_name", "event_date"):
+            if left.get(field) and right.get(field) and left[field] != right[field]:
+                return False
+        if loan_a["amounts"] and loan_b["amounts"] and not loan_a["amounts"] & loan_b["amounts"]:
+            return False
+        borrowers_a = {_entity(x) for x in left.get("companies", [])} - {loan_a["lender"], "nh證"}
+        borrowers_b = {_entity(x) for x in right.get("companies", [])} - {loan_b["lender"], "nh證"}
+        if borrowers_a and borrowers_b and not borrowers_a & borrowers_b:
+            return False
+        if loan_a["first"] and loan_b["first"]:
+            return True
+        # Headlines can omit the first-of-industry milestone. In that case
+        # require the same working-capital terms and borrower description.
+        lead_a, lead_b = loan_a["lead_grams"], loan_b["lead_grams"]
+        overlap = len(lead_a & lead_b)
+        return (loan_a["working_capital"] and loan_b["working_capital"]
+                and ((loan_a["platform"] and loan_b["platform"] and loan_a["published"] == loan_b["published"])
+                     or (overlap >= 20 and overlap >= .6 * min(len(lead_a), len(lead_b)))))
     meeting_a, meeting_b = a["meeting"], b["meeting"]
     if meeting_a and meeting_b:
         name_a, day_a, published_a = meeting_a
@@ -300,6 +381,9 @@ def group_events(articles, industry="wind"):
         meeting = article["news_anchor"]["meeting"]
         if meeting:
             keys.append(("meeting", meeting[0]))
+        loan = article["news_anchor"]["loan"]
+        if loan:
+            keys.append(("transition_loan", loan["lender"], loan["target"]))
         possible = dict.fromkeys(event_id for key in keys for event_id in buckets.get(key, []))
         match = next((groups[event_id] for event_id in possible
                       if all(same_event(article, other, industry) for other in groups[event_id])), None)

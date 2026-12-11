@@ -9,8 +9,8 @@ import unittest
 if not all(importlib.util.find_spec(x) for x in ("duckdb", "polars")):
     raise unittest.SkipTest("wind-news isolated dependencies are not installed")
 
-from news.dedup import agreement_anchor, group_events
-from news.pipeline import Pipeline, classify, event_key
+from news.dedup import agreement_anchor, group_events, same_event
+from news.pipeline import EVENT_RECOUNT_REASON, Pipeline, classify, event_key
 from news.store import Store
 
 
@@ -120,6 +120,79 @@ class AgreementDedupTests(unittest.TestCase):
                 self.assertEqual(following["candidates"], [])
             finally:
                 store.close()
+
+
+class TransactionDedupTests(unittest.TestCase):
+    def report(self, title, text, slug):
+        return {"title": title, "text": text, "url": f"https://example.kr/{slug}",
+                "source_published_at": "2026-12-10T14:00:00+09:00"}
+
+    def test_daily_wind_recount_regression(self):
+        issue_path = Path(__file__).resolve().parents[1] / "data/wind-news/issues/2026/12/2026-12-11.r1.json"
+        published = json.loads(issue_path.read_text(encoding="utf-8"))["items"]
+        articles = [{**item, "title": item["headline"], "description": item["summary"], "url": item["source_url"]}
+                    for item in published]
+        self.assertEqual([len(group) for group in group_events(classified(articles)).values()], [15])
+
+    def test_first_transition_loan_survives_headline_variants_in_both_industries(self):
+        for industry, technology in (("wind", "육상풍력"), ("solar", "태양광")):
+            with self.subTest(industry=industry):
+                loan = f"NH투자증권은 {technology} 발전단지를 개발하는 플랫폼 기업에 운전자금을 대출했다고 10일 밝혔다."
+                reports = [
+                    self.report(f"NH證, 증권업계 첫 전환금융 실행…{technology} 개발기업에 대출", loan, "wire"),
+                    self.report("NH투자증권, 증권업계 첫 전환 금융 성과…저탄소 산업 지원 시동",
+                                loan.replace("운전자금을 대출", "운전자금 대출을 실행"), "economy"),
+                    self.report(f"NH투자증권, {technology} 개발기업에 운전자금 대출…전환금융 확대",
+                                "NH투자증권이 전환금융 사업 기반을 마련했다. " + loan, "trade"),
+                ]
+                self.assertEqual([len(group) for group in group_events(classified(reports), industry).values()], [3])
+
+    def test_separate_loan_facts_and_follow_up_approval_remain_distinct(self):
+        title = "NH투자증권 증권업계 첫 전환금융, 육상풍력 개발기업에 대출"
+        loan = "NH투자증권은 전남 육상풍력 발전단지 개발 플랫폼 기업에 운전자금 50억 원을 대출했다고 10일 밝혔다."
+        original = self.report(title, loan, "first")
+        for edited in (loan.replace("50억", "70억"), loan.replace("전남", "경북"), loan.replace("10일", "9일"),
+                       loan.replace("NH투자증권", "한국투자증권")):
+            other_title = title.replace("NH투자증권", "한국투자증권") if "한국투자증권" in edited else title
+            self.assertFalse(same_event(original, self.report(other_title, edited, "other")))
+        self.assertFalse(same_event(original, {**original, "title": "NH투자증권 지원 육상풍력단지 인허가 승인"}))
+        self.assertFalse(same_event({**original, "project_name": "사업 A"}, {**original, "project_name": "사업 B"}))
+
+    def test_recount_reuses_full_cutoff_and_releases_slots_for_other_events(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = Store(Path(temp) / "news.duckdb")
+            self.addCleanup(store.close)
+            source = {"source_id": "fixture", "name": "시험매체", "discovery": "naver_news_search",
+                      "allow_body": True, "domestic": True, "language": "ko", "required": True}
+            policy = {"automatic_publication": True, "review_mode": "codex_oauth", "max_summary_candidates": 2,
+                      "require_rights_review": False}
+            def summarize(article, _):
+                return {"summary": article["title"], "valid": True, "review_required": False,
+                        "validation_status": "CODEX_VERIFIED"}
+            pipeline = Pipeline(store, {"sources": [source]}, policy, summarize)
+            title = "NH투자증권, 증권업계 첫 전환금융…육상풍력 개발기업에 대출"
+            loan = "NH투자증권은 육상풍력 발전단지 개발 플랫폼 기업에 운전자금을 대출했다고 10일 밝혔다."
+            reports = [
+                self.report(title, loan, "first"),
+                self.report("NH證, 육상풍력 개발기업에 운전자금 대출…전환금융 확대", loan, "second"),
+                self.report("강원도 대관령 육상풍력 발전단지 착공", "강원도에서 대관령 육상풍력 발전단지를 착공했다.", "third"),
+                {**self.report("전남 육상풍력 발전단지 준공", "전남 육상풍력 발전단지가 준공됐다.", "future"),
+                 "source_published_at": "2026-12-11T07:30:00+09:00"},
+            ]
+            pipeline.ingest({"articles": [{**a, "source_id": "fixture", "source_name": "시험매체",
+                                           "evidence_scope": "full_text", "published_at_basis": "publisher_article_meta"}
+                                          for a in reports],
+                             "source_results": [{"source_id": "fixture", "status": "success", "count": 4}]}, "cutoff")
+            payload = {"issue_date": "2026-12-11", "batch_ids": ["cutoff"]}
+            initial = pipeline.prepare(payload)
+            store.call(lambda db: db.execute("UPDATE issues SET state='WEB_VERIFIED'").fetchall(), write=True)
+            correction = {**payload, "correction_reason": EVENT_RECOUNT_REASON}
+            with self.assertRaisesRegex(ValueError, "recount_requires_all_frozen_articles"):
+                pipeline.prepare({**correction, "article_ids": [initial["payload"]["items"][0]["representative_article_id"]]})
+            result = pipeline.prepare(correction)
+            counts = result["payload"]["counts"]
+            self.assertEqual((counts["fetched"], counts["published_topics"], counts["merged_duplicates"]), (4, 2, 1))
+            self.assertEqual(sorted(len(c["member_article_ids"]) for c in result["candidates"]), [1, 2])
 
 
 if __name__ == "__main__":

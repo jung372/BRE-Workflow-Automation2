@@ -12,7 +12,7 @@ import time
 from flask import Flask, jsonify, render_template, request
 
 from .profiles import profile_for, bind_config
-from .pipeline import (DAILY_CALL_LIMIT, KST, RETRY_HELD_REASON, SUCCESS, WIND_ADDENDUM_REASON,
+from .pipeline import (DAILY_CALL_LIMIT, EVENT_RECOUNT_REASON, KST, RETRY_HELD_REASON, SUCCESS, WIND_ADDENDUM_REASON,
                        Pipeline, approval_digest, empty_held_issue, window)
 from .relevance import OFFSHORE_WIND_TYPES
 from .schedule import FIRST_SEND, MAINTENANCE_PAUSE, MORNING_START, PURGE_LAST_START, SEND_DEADLINE, scheduled_job, slot
@@ -189,6 +189,9 @@ class JobRunner:
             raise Conflict("approved_content_changed")
         if record["state"] == "WEB_VERIFIED":
             return present_issue(record)
+        items = record["payload"]["items"]
+        if len({item["event_id"] for item in items}) != len(items) or record["payload"]["counts"]["published_topics"] != len(items):
+            raise Conflict("invalid_published_event_count")
         if record["payload"].get("correction_reason") == WIND_ADDENDUM_REASON:
             previous = self.store.verified_issue(issue_id)
             prior_items = previous["payload"]["items"] if previous else []
@@ -214,10 +217,11 @@ class JobRunner:
                               and current_items[:len(prior_items)] == prior_items
                               and all(item["event_id"] in quota_events for item in current_items[len(prior_items):]))
             # Web corrections retain the frozen collection and the delivery ledger.
+            recount = record["payload"].get("correction_reason") == EVENT_RECOUNT_REASON
             if not (previous and previous["revision"] + 1 == revision
                     and record["payload"].get("correction_reason")
                     and current_items
-                    and (empty_held_issue(previous["payload"]) or quota_addendum)
+                    and (empty_held_issue(previous["payload"]) or quota_addendum or recount)
                     and record["batch_ids"] == previous["batch_ids"]):
                 raise Conflict("daily_briefing_already_finished")
         if record["state"] not in {"READY", "COMMITTED"}:

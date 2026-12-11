@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Explicit correction of today's published, approved article set only.
+# Explicit recount of the published edition's original cutoff collection.
 set -euo pipefail
 source_root=$(realpath "$1")
 container=bre-wind-news-news-service-1

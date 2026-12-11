@@ -39,6 +39,9 @@ def empty_held_issue(payload):
     return not payload["items"] and payload["counts"].get("held", 0) > 0
 
 
+EVENT_RECOUNT_REASON = "07:30 마감 수집분 전체를 다시 집계하고 동일 사건 보도를 대표 기사 1개로 통합"
+
+
 def window(issue_date, cutoff=None):
     day = date.fromisoformat(issue_date)
     end = datetime.combine(day, time(7, 30), tzinfo=KST)
@@ -145,7 +148,7 @@ def select_public_items(candidates, policy, *, industry, retained=()):
     """Apply editorial priority and daily limits to a single edition."""
     max_items, max_offshore_items = publication_limits(policy, industry)
     selected = list(retained)
-    retained_ids = {item["event_id"] for item in retained}
+    selected_ids = {item["event_id"] for item in retained}
     municipalities = {name: item["event_id"] for item in retained for name in headline_municipalities(item["headline"])}
     offshore_count = sum(item.get("wind_type") in OFFSHORE_WIND_TYPES for item in retained)
 
@@ -155,12 +158,13 @@ def select_public_items(candidates, policy, *, industry, retained=()):
 
     for candidate in candidates:
         candidate.pop("publication_exclusion", None)
-    ordered = sorted((c for c in candidates if c["approved"] and c["item"]["event_id"] not in retained_ids),
-                     key=priority, reverse=True)
+    ordered = sorted((c for c in candidates if c["approved"]), key=priority, reverse=True)
     if industry == "wind":
         ordered = wind_daily_order(ordered, lambda c: c["item"]["wind_type"], max_items, max_offshore_items)
     for candidate in ordered:
         item = candidate["item"]
+        if item["event_id"] in selected_ids:
+            continue
         names = headline_municipalities(item["headline"])
         overlap = names & municipalities.keys()
         if overlap:
@@ -175,6 +179,7 @@ def select_public_items(candidates, policy, *, industry, retained=()):
                 candidate["publication_exclusion"] = {"reason": "offshore_daily_limit"}
                 continue
             selected.append(item)
+            selected_ids.add(item["event_id"])
             municipalities.update(dict.fromkeys(names, item["event_id"]))
             offshore_count += offshore
     return selected
@@ -310,6 +315,10 @@ class Pipeline:
                 return previous
         if correction and (not previous or previous["state"] not in {"COMMITTED", "WEB_VERIFIED"}):
             raise Conflict("correction_requires_published_issue")
+        if reason == EVENT_RECOUNT_REASON and (not previous["batch_ids"]
+                or payload.get("batch_ids") != previous["batch_ids"]
+                or payload.get("article_ids") is not None):
+            raise ValueError("recount_requires_all_frozen_articles")
         revision = previous["revision"] + 1 if previous else 1
         def read(db):
             batches = db.execute("SELECT batch_id,created_at,source_results FROM batches ORDER BY created_at,batch_id").fetchall()

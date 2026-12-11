@@ -1,9 +1,8 @@
-"""Correct today's duplicates using approved members and their frozen batches.
+"""Recount a published wind edition from all its frozen collection batches.
 
-Run inside the news container. Never recollect, open the live DB, edit old issue
-files, override held summaries, or send Teams. All writes use the service API.
+Run inside the news container. All writes use the service API.
 """
-from datetime import datetime
+from datetime import date, datetime, timedelta
 import hashlib
 import json
 import os
@@ -15,9 +14,7 @@ import duckdb
 import requests
 
 from news.dedup import RULE_VERSION, group_events
-from news.pipeline import KST, classify, event_key
-
-REASON = "동일 업무협약 보도를 당사자·체결일·협약 목적 기준으로 통합; 기존 승인 기사와 수집 배치로 정정"
+from news.pipeline import EVENT_RECOUNT_REASON, KST, classify, event_key
 
 
 def check(condition, code):
@@ -37,24 +34,44 @@ def published_members(record):
     return sorted(members)
 
 
-def frozen_members(backup, batch_ids, selected_ids):
-    check(batch_ids, "FROZEN_BATCHES_MISSING")
+def verify_recount(original, issue):
+    check(issue["batch_ids"] == original["batch_ids"], "RECOUNT_BATCHES_CHANGED")
+    check(issue["issue"]["window_end"] == original["issue"]["window_end"], "RECOUNT_CUTOFF_CHANGED")
+    counts = issue["issue"]["counts"]
+    check(counts["fetched"] >= original["issue"]["counts"]["fetched"], "RECOUNT_FROZEN_ARTICLES_MISSING")
+    selected = {item["event_id"]: item for item in issue["issue"]["items"]}
+    check(len(selected) == counts["published_topics"] == len(issue["issue"]["items"]), "RECOUNT_EVENT_COUNT_MISMATCH")
+    check(set(published_members(original)) <= set(published_members(issue)), "RECOUNT_PREVIOUS_EVENT_NOT_COVERED")
+    candidates = {c["item"]["event_id"]: c for c in issue["candidates"] if c["approved"] and not c["held"]}
+    check(all(candidates.get(key, {}).get("item") == item for key, item in selected.items()), "RECOUNT_SELECTION_NOT_VERIFIED")
+
+
+def replay_recent_groups(backup, issue_day):
+    start = date.fromisoformat(issue_day) - timedelta(days=6)
     with duckdb.connect(str(backup), read_only=True) as db:
-        marks = ",".join("?" for _ in batch_ids)
-        rows = db.execute("SELECT b.article_snapshot FROM batch_articles b JOIN batches z USING(batch_id) WHERE b.batch_id IN (" + marks + ") ORDER BY z.created_at,z.batch_id", batch_ids).fetchall()
-    selected, articles = set(selected_ids), {}
-    for row in rows:
-        check(row[0], "FROZEN_SNAPSHOT_MISSING")
-        article = json.loads(row[0])
-        if article["article_id"] in selected:
-            check(article.get("text") or article.get("description"), "FROZEN_EVIDENCE_MISSING")
-            articles[article["article_id"]] = article
-    check(set(articles) == selected, "FROZEN_MEMBERS_MISSING")
-    for article in articles.values():
-        article.update(classify(article))
-        article["event_key"] = event_key(article, article)
-        article["event_id"] = "evt-" + article["event_key"][:24]
-    return list(articles.values())
+        issues = db.execute("""
+            SELECT issue_date, candidates, batch_ids FROM issues
+            WHERE issue_date BETWEEN ? AND ? AND state IN ('COMMITTED', 'WEB_VERIFIED')
+            QUALIFY row_number() OVER (PARTITION BY issue_id ORDER BY revision DESC) = 1
+            ORDER BY issue_date
+            """, [start.isoformat(), issue_day]).fetchall()
+        for day, candidates, batch_ids in issues:
+            candidates, batch_ids = json.loads(candidates), json.loads(batch_ids)
+            members = {article_id for c in candidates for article_id in c["member_article_ids"]}
+            snapshots = db.execute("""
+                SELECT a.article_id, a.article_snapshot FROM batch_articles a JOIN batches b USING (batch_id)
+                WHERE a.batch_id IN (SELECT unnest(?::VARCHAR[]))
+                ORDER BY b.created_at, b.batch_id
+                """, [batch_ids]).fetchall()
+            articles = {key: json.loads(value) for key, value in snapshots if value and key in members}
+            for article in articles.values():
+                article.update(classify(article))
+                article["event_key"] = event_key(article, article)
+                article["event_id"] = "evt-" + article["event_key"][:24]
+            groups = group_events(articles.values())
+            print("DEDUP_REPLAY=" + json.dumps({"issue_date": day, "covered_articles": len(articles),
+                "missing_snapshots": len(members - articles.keys()), "old_groups": len(candidates),
+                "new_groups": len(groups)}), flush=True)
 
 
 def main():
@@ -83,35 +100,26 @@ def main():
 
     check(get("/health/ready")["status"] == "ready", "NEWS_NOT_READY")
     issue_id = "wind-" + datetime.now(KST).date().isoformat()
-    original = get("/v1/issues/" + issue_id)
-    resume = original["issue"].get("correction_reason") == REASON
-    if resume and original["state"] == "WEB_VERIFIED":
-        print("DEDUP_CORRECTION_ALREADY_VERIFIED=" + issue_id, flush=True)
-        return
-    check(original["state"] in ({"READY", "COMMITTED", "WEB_VERIFIED"} if resume else {"COMMITTED", "WEB_VERIFIED"}), "TODAY_ISSUE_NOT_PUBLISHED")
-    selected_ids = published_members(original)
+    latest = get("/v1/issues/" + issue_id)
+    resume = latest["issue"].get("correction_reason") == EVENT_RECOUNT_REASON
+    original = get(f"/v1/issues/{issue_id}?revision={latest['revision'] - 1}") if resume else latest
+    check(original["state"] in {"COMMITTED", "WEB_VERIFIED"}, "ORIGINAL_ISSUE_NOT_PUBLISHED")
+    check(original["batch_ids"], "FROZEN_BATCHES_MISSING")
+    published_members(original)
     key = f"dedup-{issue_id}-r{original['revision']}-{RULE_VERSION}"
     backup_result = job("/v1/backup", {}, key + "-backup")
     backup = Path(os.environ["WIND_NEWS_RUNTIME_DIR"]) / "backups" / backup_result["filename"]
     check(hashlib.sha256(backup.read_bytes()).hexdigest() == backup_result["sha256"], "BACKUP_HASH_MISMATCH")
     print("DEDUP_BACKUP_HASH=" + backup_result["sha256"], flush=True)
-    groups = group_events(frozen_members(backup, original["batch_ids"], selected_ids))
-    expected_topics = len(groups)
-    print("DEDUP_PREFLIGHT=" + json.dumps({"issue_id": issue_id, "revision": original["revision"], "approved_articles": len(selected_ids), "old_topics": len(original["issue"]["items"]), "new_topics": expected_topics}), flush=True)
-    if resume:
-        issue = original
-    else:
-        check(expected_topics < len(original["issue"]["items"]), "NO_DUPLICATE_REDUCTION")
-        issue = job("/v1/issues/prepare", {"issue_date": original["issue"]["issue_date"],
-            "batch_ids": original["batch_ids"], "article_ids": selected_ids,
-            "correction_reason": REASON}, key + "-prepare")
+    if not resume:
+        replay_recent_groups(backup, original["issue"]["issue_date"])
+    issue = latest if resume else job("/v1/issues/prepare", {"issue_date": original["issue"]["issue_date"],
+        "cutoff": original["issue"]["window_end"], "batch_ids": original["batch_ids"],
+        "correction_reason": EVENT_RECOUNT_REASON}, key + "-prepare")
     check(issue["state"] in {"READY", "COMMITTED", "WEB_VERIFIED"}, "CORRECTION_NOT_READY")
-    check(issue["issue"]["counts"]["held"] == 0 and issue["issue"]["counts"].get("deferred", 0) == 0, "CORRECTION_HAS_UNVERIFIED_TOPICS")
-    check(len(issue["issue"]["items"]) == expected_topics, "CORRECTION_TOPIC_COUNT_MISMATCH")
-    corrected_ids = {x for c in issue["candidates"] for x in c["member_article_ids"]}
-    check(corrected_ids == set(selected_ids), "CORRECTION_MEMBER_SELECTION_CHANGED")
-    selected_events = {x["event_id"] for x in issue["issue"]["items"]}
-    check(selected_events == {c["item"]["event_id"] for c in issue["candidates"] if c["approved"] and not c["held"]}, "CORRECTION_SELECTION_NOT_VERIFIED")
+    verify_recount(original, issue)
+    print("DEDUP_PREFLIGHT=" + json.dumps({"issue_id": issue_id, "revision": original["revision"],
+        "old_counts": original["issue"]["counts"], "new_counts": issue["issue"]["counts"]}), flush=True)
     published = issue
     for attempt in range(4):
         if published["state"] == "WEB_VERIFIED":
