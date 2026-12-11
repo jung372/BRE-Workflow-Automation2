@@ -284,7 +284,10 @@ def same_event(left, right, industry="wind"):
 
 
 def publication_evidence(item, industry):
-    article = {**item, "title": item["headline"], "description": item["summary"]}
+    summary = item.get("summary")
+    if not summary or not item.get("source_published_at"):
+        return None
+    article = {**item, "title": item["headline"], "description": summary}
     anchor = event_anchor(article, industry)
     if anchor["loan"] or anchor["meeting"]:
         return {**article, "news_anchor": anchor}
