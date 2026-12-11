@@ -13,7 +13,7 @@ import time
 import duckdb
 import requests
 
-from news.dedup import RULE_VERSION, group_events
+from news.dedup import RULE_VERSION, group_events, publication_evidence, same_event
 from news.pipeline import EVENT_RECOUNT_REASON, KST, classify, event_key
 
 
@@ -41,7 +41,14 @@ def verify_recount(original, issue):
     check(counts["fetched"] >= original["issue"]["counts"]["fetched"], "RECOUNT_FROZEN_ARTICLES_MISSING")
     selected = {item["event_id"]: item for item in issue["issue"]["items"]}
     check(len(selected) == counts["published_topics"] == len(issue["issue"]["items"]), "RECOUNT_EVENT_COUNT_MISMATCH")
-    check(set(published_members(original)) <= set(published_members(issue)), "RECOUNT_PREVIOUS_EVENT_NOT_COVERED")
+    covered = set(published_members(issue))
+    published_members(original)
+    evidence = [article for item in selected.values() if (article := publication_evidence(item, "wind"))]
+    for item in original["issue"]["items"]:
+        if item["representative_article_id"] in covered:
+            continue
+        prior = publication_evidence(item, "wind")
+        check(prior and any(same_event(prior, article) for article in evidence), "RECOUNT_PREVIOUS_EVENT_NOT_COVERED")
     candidates = {c["item"]["event_id"]: c for c in issue["candidates"] if c["approved"] and not c["held"]}
     check(all(candidates.get(key, {}).get("item") == item for key, item in selected.items()), "RECOUNT_SELECTION_NOT_VERIFIED")
 

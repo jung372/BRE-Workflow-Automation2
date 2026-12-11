@@ -10,7 +10,7 @@ if not all(importlib.util.find_spec(x) for x in ("duckdb", "polars")):
     raise unittest.SkipTest("wind-news isolated dependencies are not installed")
 
 from news.dedup import agreement_anchor, group_events, same_event
-from news.pipeline import EVENT_RECOUNT_REASON, Pipeline, classify, event_key
+from news.pipeline import EVENT_RECOUNT_REASON, Pipeline, classify, event_key, select_public_items
 from news.store import Store
 
 
@@ -144,8 +144,29 @@ class TransactionDedupTests(unittest.TestCase):
                                 loan.replace("운전자금을 대출", "운전자금 대출을 실행"), "economy"),
                     self.report(f"NH투자증권, {technology} 개발기업에 운전자금 대출…전환금융 확대",
                                 "NH투자증권이 전환금융 사업 기반을 마련했다. " + loan, "trade"),
+                    {**self.report(f"NH증권, 증권사 최초 전환금융…{technology} 개발기업에 자금 지원",
+                                   loan + " NH농협금융그룹은 관련 전략을 추진했다.", "alias"),
+                     "companies": ["NH투자증권", "NH농협금융그룹"]},
+                    self.report(f"NH투자증권, 증권업계 첫 전환금융…{technology} 개발사에 자금 공급",
+                                loan.replace("플랫폼 기업", "기업"), "plain"),
                 ]
-                self.assertEqual([len(group) for group in group_events(classified(reports), industry).values()], [3])
+                self.assertEqual([len(group) for group in group_events(classified(reports), industry).values()], [5])
+
+    def test_checked_summaries_prevent_duplicate_named_meetings_with_different_event_ids(self):
+        day = "2026-12-09T14:00:00+09:00"
+        candidates = [
+            {"approved": True, "item": {"event_id": "a", "headline": "풍력산업협회, 보급체계 전환 앞두고 성장 해법 모색",
+             "summary": "한국풍력산업협회는 12월 9일 ‘제2회 KWEIA 인사이트 조찬 세미나’를 개최했다.",
+             "source_published_at": day, "wind_type": "공통"}},
+            {"approved": True, "item": {"event_id": "b", "headline": "한국풍력산업협회, 풍력산업 경쟁력 강화 방안 모색",
+             "summary": "한국풍력산업협회는 9일 제2회 ‘KWEIA 인사이트 조찬 세미나’를 개최했다고 밝혔다.",
+             "source_published_at": day, "wind_type": "육상"}},
+        ]
+        self.assertEqual(len(select_public_items(candidates, {}, industry="wind")), 1)
+        self.assertEqual(sum(c.get("publication_exclusion", {}).get("reason") == "duplicate_event"
+                             for c in candidates), 1)
+        candidates[1]["item"]["summary"] = candidates[1]["item"]["summary"].replace("제2회", "제3회")
+        self.assertEqual(len(select_public_items(candidates, {}, industry="wind")), 2)
 
     def test_separate_loan_facts_and_follow_up_approval_remain_distinct(self):
         title = "NH투자증권 증권업계 첫 전환금융, 육상풍력 개발기업에 대출"

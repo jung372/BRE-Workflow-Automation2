@@ -7,7 +7,7 @@ import unicodedata
 from .municipalities import headline_municipalities
 
 
-RULE_VERSION = "news-event-evidence-v5"
+RULE_VERSION = "news-event-evidence-v6"
 _ORGANIZATION = re.compile(r"[가-힣A-Za-z0-9·]{2,30}(?:발전|개발공사|건설|에너지|공사|중공업)")
 _QUOTED = re.compile(r"[‘'“\"]([^‘'’“”\"\n]{12,180}(?:업무협약|양해각서)(?:\s*\(MOU\))?)[’'”\"]", re.I)
 _DATE = re.compile(r"(?:(\d{4})년\s*)?(?:(\d{1,2})월\s*)?(\d{1,2})일")
@@ -27,6 +27,7 @@ _LOAN_ACTION = re.compile(r"대출|운전\s*자금.{0,10}(?:공급|지원)|(?:�
 _OTHER_LOAN_NEWS = re.compile(r"인허가|허가|착공|준공|낙찰|상업\s*(?:운전|가동)|승인|종결|약정|예정|검토|철회|취소|무산|보류|부결|대출.{0,5}(?:않|못)|두\s*번째|추가\s*대출")
 _LOAN_AMOUNT = re.compile(r"(\d+(?:,\d{3})*(?:\.\d+)?)\s*(조|억|만)?\s*원")
 _QUOTED_PROJECT = re.compile(r"[‘'“\"]([^‘'’“”\"]{2,45})[’'”\"]\s*(?:발전\s*단지|발전\s*사업|프로젝트)")
+_COMPANY_ALIASES = {"nh證": "nh투자증권", "nh증권": "nh투자증권"}
 _KINDS = [
     ("cancellation", r"해지|취소|철회"), ("accident", r"사고|사망|부상|화재"),
     ("dispute", r"소송|주민\s*반대|분쟁|갈등"),
@@ -55,6 +56,9 @@ _NAMED_MEETINGS = (
     ("marine-plant-services-industry-event",
      re.compile(r"해양수산부|해수부|선박해양플랜트연구소"),
      re.compile(r"해양\s*플랜트\s*서비스\s*산업\s*산\s*[·ㆍ・]\s*학\s*[·ㆍ・]\s*연\s*협력\s*행사")),
+    ("kweia-breakfast-seminar",
+     re.compile(r"(?:한국)?풍력산업협회"),
+     re.compile(r"제\s*(?P<edition>\d+)\s*회\s*[‘'“\"]?\s*kweia\s*인사이트\s*조찬\s*세미나")),
 )
 
 
@@ -65,18 +69,17 @@ def _named_meeting(article):
     for value in (article.get("description"), article.get("text"), article["title"]):
         lead = _normalized(value)[:1500]
         for name, organizer, topic in _NAMED_MEETINGS:
-            match = topic.search(lead)
-            if not match:
-                continue
-            context = lead[max(0, match.start() - 160):match.end() + 45]
-            if not organizer.search(context) or re.search(r"취소|무산|불발|열지 않|열리지 않|개최하지 않", context):
-                continue
-            prefix = lead[max(0, match.start() - 110):match.start()]
-            # A scheduled meeting can be reported one day before it takes place.
-            meeting_day = _event_date(prefix, published + timedelta(days=1))
-            if meeting_day and abs((published - date.fromisoformat(meeting_day)).days) > 3:
-                continue
-            return name, meeting_day, published.isoformat()
+            for match in topic.finditer(lead):
+                context = lead[max(0, match.start() - 160):match.end() + 45]
+                if not organizer.search(context) or re.search(r"취소|무산|불발|열지 않|열리지 않|개최하지 않", context):
+                    continue
+                prefix = lead[max(0, match.start() - 110):match.start()]
+                # A scheduled meeting can be reported one day before it takes place.
+                meeting_day = _event_date(prefix, published + timedelta(days=1))
+                if meeting_day and abs((published - date.fromisoformat(meeting_day)).days) > 3:
+                    continue
+                edition = match.groupdict().get("edition")
+                return (name, edition), meeting_day, published.isoformat()
     return None
 
 
@@ -111,7 +114,7 @@ def _transition_loan(article, title, lead, industry):
         return None
     from .pipeline import KST, instant
 
-    lender_name = company(lender.group()).replace("nh證", "nh투자증권")
+    lender_name = _entity(lender.group())
     published = instant(article["source_published_at"]).astimezone(KST).date()
     reported = (_event_date(transaction, published)
                 if re.search(r"밝혔|발표했|전했|알렸", transaction) else None)
@@ -121,11 +124,16 @@ def _transition_loan(article, title, lead, industry):
     context = re.sub(r"\[[^\]]+\]", "", title + " " + transaction)
     regions = {_REGION_ALIASES.get(x, x) for x in _REGIONS.findall(context)}
     projects = {_project(name) for name in _QUOTED_PROJECT.findall(context) if _project(name)}
+    transaction_entities = company(transaction)
+    borrowers = {_entity(name) for name in article.get("companies", [])
+                 if _entity(name) in transaction_entities} - {lender_name, "nh증권", "nh證"}
     return {"lender": lender_name, "target": target, "reported": reported,
             "published": published, "amounts": amounts, "first": bool(_INDUSTRY_FIRST.search(subject)),
             "working_capital": bool(re.search(r"운전\s*자금", title + " " + transaction)),
             "platform": "플랫폼" in borrower.group(), "regions": regions, "projects": projects,
             "municipalities": headline_municipalities(context),
+            "development_site": bool(re.search(r"발전\s*단지", transaction)),
+            "borrowers": borrowers,
             "lead_grams": _grams(transaction)}
 
 
@@ -213,7 +221,7 @@ def same_event(left, right, industry="wind"):
             return False
         if abs((loan_a["published"] - loan_b["published"]).days) > 1:
             return False
-        for key in ("regions", "municipalities", "projects", "amounts"):
+        for key in ("regions", "municipalities", "projects", "amounts", "borrowers"):
             if loan_a[key] and loan_b[key] and not loan_a[key] & loan_b[key]:
                 return False
         if a["capacities"] and b["capacities"] and not a["capacities"] & b["capacities"]:
@@ -221,18 +229,17 @@ def same_event(left, right, industry="wind"):
         for field in ("project_name", "event_date"):
             if left.get(field) and right.get(field) and left[field] != right[field]:
                 return False
-        borrowers_a = {_entity(x) for x in left.get("companies", [])} - {loan_a["lender"], "nh證"}
-        borrowers_b = {_entity(x) for x in right.get("companies", [])} - {loan_b["lender"], "nh證"}
-        if borrowers_a and borrowers_b and not borrowers_a & borrowers_b:
-            return False
         if loan_a["first"] and loan_b["first"]:
             return True
         # Headlines can omit the first-of-industry milestone. In that case
         # require the same working-capital terms and borrower description.
         lead_a, lead_b = loan_a["lead_grams"], loan_b["lead_grams"]
         overlap = len(lead_a & lead_b)
+        same_day = loan_a["published"] == loan_b["published"]
+        same_target = (loan_a["platform"] and loan_b["platform"]
+                       or (loan_a["first"] or loan_b["first"]) and loan_a["development_site"] and loan_b["development_site"])
         return (loan_a["working_capital"] and loan_b["working_capital"]
-                and ((loan_a["platform"] and loan_b["platform"] and loan_a["published"] == loan_b["published"])
+                and ((same_day and same_target)
                      or (overlap >= 20 and overlap >= .6 * min(len(lead_a), len(lead_b)))))
     meeting_a, meeting_b = a["meeting"], b["meeting"]
     if meeting_a and meeting_b:
@@ -276,8 +283,17 @@ def same_event(left, right, industry="wind"):
                 and len(a["title_grams"] & b["title_grams"]) / max(1, min(len(a["title_grams"]), len(b["title_grams"]))) >= .45)
 
 
+def publication_evidence(item, industry):
+    article = {**item, "title": item["headline"], "description": item["summary"]}
+    anchor = event_anchor(article, industry)
+    if anchor["loan"] or anchor["meeting"]:
+        return {**article, "news_anchor": anchor}
+    return None
+
+
 def company(value):
     value = re.sub(r"㈜|주식회사|\(주\)|\s+", "", value)
+    value = _COMPANY_ALIASES.get(value, value)
     # Conventional short name, not a general removal of '한국' from entities.
     return value[2:] if value.startswith("한국") and value.endswith("발전") else value
 

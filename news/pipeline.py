@@ -16,7 +16,8 @@ from .profiles import profile_for
 from .store import Conflict, canonical, digest, utcnow
 from .relevance import (OFFSHORE_WIND_TYPES, classify_wind_type, common_wind_subject, editorial_order,
                         editorial_priority, editorial_scope, industry_relevant, representative_order)
-from .dedup import RULE_VERSION, agreement_anchor, agreement_classification, event_anchor, group_events, same_event
+from .dedup import (RULE_VERSION, agreement_anchor, agreement_classification, event_anchor, group_events,
+                    publication_evidence, same_event)
 
 KST = timezone(timedelta(hours=9))
 SUCCESS = {"success", "success_zero"}
@@ -39,7 +40,7 @@ def empty_held_issue(payload):
     return not payload["items"] and payload["counts"].get("held", 0) > 0
 
 
-EVENT_RECOUNT_REASON = "07:30 마감 수집분 전체를 다시 집계하고 동일 사건 보도를 대표 기사 1개로 통합"
+EVENT_RECOUNT_REASON = "07:30 마감 수집분 전체를 다시 집계하고 매체별 약칭과 동일 행사명을 대조해 대표 기사 1개로 통합"
 
 
 def window(issue_date, cutoff=None):
@@ -149,6 +150,7 @@ def select_public_items(candidates, policy, *, industry, retained=()):
     max_items, max_offshore_items = publication_limits(policy, industry)
     selected = list(retained)
     selected_ids = {item["event_id"] for item in retained}
+    selected_evidence = [evidence for item in retained if (evidence := publication_evidence(item, industry))]
     municipalities = {name: item["event_id"] for item in retained for name in headline_municipalities(item["headline"])}
     offshore_count = sum(item.get("wind_type") in OFFSHORE_WIND_TYPES for item in retained)
 
@@ -178,8 +180,16 @@ def select_public_items(candidates, policy, *, industry, retained=()):
             if offshore and offshore_count >= max_offshore_items:
                 candidate["publication_exclusion"] = {"reason": "offshore_daily_limit"}
                 continue
+            evidence = publication_evidence(item, industry)
+            if evidence and (duplicate := next((other for other in selected_evidence
+                                                if same_event(evidence, other, industry)), None)):
+                candidate["publication_exclusion"] = {"reason": "duplicate_event",
+                                                      "retained_event_id": duplicate["event_id"]}
+                continue
             selected.append(item)
             selected_ids.add(item["event_id"])
+            if evidence:
+                selected_evidence.append(evidence)
             municipalities.update(dict.fromkeys(names, item["event_id"]))
             offshore_count += offshore
     return selected
