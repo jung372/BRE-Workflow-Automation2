@@ -7,7 +7,7 @@ import unicodedata
 from .municipalities import headline_municipalities
 
 
-RULE_VERSION = "news-event-evidence-v6"
+RULE_VERSION = "news-event-evidence-v7"
 _ORGANIZATION = re.compile(r"[가-힣A-Za-z0-9·]{2,30}(?:발전|개발공사|건설|에너지|공사|중공업)")
 _QUOTED = re.compile(r"[‘'“\"]([^‘'’“”\"\n]{12,180}(?:업무협약|양해각서)(?:\s*\(MOU\))?)[’'”\"]", re.I)
 _DATE = re.compile(r"(?:(\d{4})년\s*)?(?:(\d{1,2})월\s*)?(\d{1,2})일")
@@ -28,6 +28,9 @@ _OTHER_LOAN_NEWS = re.compile(r"인허가|허가|착공|준공|낙찰|상업\s*(
 _LOAN_AMOUNT = re.compile(r"(\d+(?:,\d{3})*(?:\.\d+)?)\s*(조|억|만)?\s*원")
 _QUOTED_PROJECT = re.compile(r"[‘'“\"]([^‘'’“”\"]{2,45})[’'”\"]\s*(?:발전\s*단지|발전\s*사업|프로젝트)")
 _COMPANY_ALIASES = {"nh證": "nh투자증권", "nh증권": "nh투자증권"}
+_RETENDER = re.compile(r"(?:재\s*공모|공모(?:를|는)?[^.!?]{0,30}다시)")
+_NAMED_PROJECT = re.compile(r"([가-힣a-z0-9]{2,})\s*(부유식\s*해상\s*풍력|해상\s*풍력|육상\s*풍력|태양광)")
+_RETENDER_DEADLINE = re.compile(r"(?:올해\s*말|연내|연말)")
 _KINDS = [
     ("cancellation", r"해지|취소|철회"), ("accident", r"사고|사망|부상|화재"),
     ("dispute", r"소송|주민\s*반대|분쟁|갈등"),
@@ -137,6 +140,27 @@ def _transition_loan(article, title, lead, industry):
             "lead_grams": _grams(transaction)}
 
 
+def _planned_retender(article, title, lead):
+    subject = title + " " + lead
+    if not _RETENDER.search(subject) or not _RETENDER_DEADLINE.search(subject):
+        return None
+    if re.search(r"재\s*공모.{0,12}(?:게시했|공고했|취소했|철회했|무산됐|마감했|접수했다)", title):
+        return None
+    project = article.get("project_name")
+    claims = (section for section in (title, *re.split(r"(?<=[다요])\.\s+", lead)) if _RETENDER.search(section))
+    scope = {(_project(match.group(1)), re.sub(r"\s+", "", match.group(2)))
+             for claim in claims for match in _NAMED_PROJECT.finditer(claim)
+             if match.group(1) not in {"국내", "글로벌", "규모의", "대규모", "사업자"}
+             and not match.group(1).endswith(("규모", "위한", "하는", "중인", "의"))}
+    if project and not scope:
+        scope = {(_project(project), "")}
+    if len(scope) != 1:
+        return None
+    from .pipeline import KST, instant
+
+    return next(iter(scope)), instant(article["source_published_at"]).astimezone(KST).year
+
+
 def event_anchor(article, industry="wind"):
     """Use the subject and lead, not historical stages deep in the article.
 
@@ -198,7 +222,8 @@ def event_anchor(article, industry="wind"):
     types = ("부유식", "육상", "고정식") if industry == "wind" else ("영농형", "수상", "지붕", "건물일체형", "지상형")
     subtype = next((x for section in (title, lead) for x in types if x in section), "")
     loan = _transition_loan(article, title, lead, industry)
-    return {"meeting": _named_meeting(article), "loan": loan, "actors": actors, "regions": regions, "capacities": capacities, "projects": projects,
+    return {"meeting": _named_meeting(article), "loan": loan, "retender": _planned_retender(article, title, lead),
+            "actors": actors, "regions": regions, "capacities": capacities, "projects": projects,
             "kind": kind, "status": status, "date": event_day, "subtype": subtype,
             "grams": _grams(subject), "title_grams": _grams(title)}
 
@@ -210,6 +235,8 @@ def same_event(left, right, industry="wind"):
         return same_agreement(left, right)
     a = left.get("news_anchor") or event_anchor(left, industry)
     b = right.get("news_anchor") or event_anchor(right, industry)
+    if a.get("retender") and b.get("retender"):
+        return a["retender"] == b["retender"] and "negated" not in (a["status"], b["status"])
     loan_a, loan_b = a.get("loan"), b.get("loan")
     if (loan_a and _OTHER_LOAN_NEWS.search(_normalized(right["title"]))
             or loan_b and _OTHER_LOAN_NEWS.search(_normalized(left["title"]))):
@@ -289,7 +316,7 @@ def publication_evidence(item, industry):
         return None
     article = {**item, "title": item["headline"], "description": summary}
     anchor = event_anchor(article, industry)
-    if anchor["loan"] or anchor["meeting"]:
+    if anchor["loan"] or anchor["meeting"] or anchor["retender"]:
         return {**article, "news_anchor": anchor}
     return None
 
@@ -407,6 +434,9 @@ def group_events(articles, industry="wind"):
         loan = article["news_anchor"]["loan"]
         if loan:
             keys.append(("transition_loan", loan["lender"], loan["target"]))
+        retender = article["news_anchor"]["retender"]
+        if retender:
+            keys.append(("planned_retender", retender))
         possible = dict.fromkeys(event_id for key in keys for event_id in buckets.get(key, []))
         match = next((groups[event_id] for event_id in possible
                       if all(same_event(article, other, industry) for other in groups[event_id])), None)

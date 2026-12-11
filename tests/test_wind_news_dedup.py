@@ -168,6 +168,17 @@ class TransactionDedupTests(unittest.TestCase):
         candidates[1]["item"]["summary"] = candidates[1]["item"]["summary"].replace("제2회", "제3회")
         self.assertEqual(len(select_public_items(candidates, {}, industry="wind")), 2)
 
+    def test_rebid_plan_matches_reworded_coverage_but_keeps_the_formal_notice_separate(self):
+        report = self.report("제주도가 밝힌 해상풍력 보급 현황",
+                             "제주도는 추자해상풍력 사업자 공모를 연내 다시 내겠다고 밝혔다.", "report")
+        interview = self.report("추자 해상풍력, 조건 손질해 연내 재공모",
+                                "올해 말 변경 공모 공고를 목표로 준비하고 있다.", "interview")
+        notice = self.report("추자 해상풍력 재공모 공고했다",
+                             "추자 해상풍력 재공모의 참가 신청을 연내 받는다.", "notice")
+        self.assertTrue(same_event(report, interview))
+        self.assertFalse(same_event(report, notice))
+        self.assertFalse(same_event(report, {**interview, "title": interview["title"].replace("추자", "한림")}))
+
     def test_separate_loan_facts_and_follow_up_approval_remain_distinct(self):
         title = "NH투자증권 증권업계 첫 전환금융, 육상풍력 개발기업에 대출"
         loan = "NH투자증권은 전남 육상풍력 발전단지 개발 플랫폼 기업에 운전자금 50억 원을 대출했다고 10일 밝혔다."

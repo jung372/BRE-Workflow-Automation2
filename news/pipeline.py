@@ -40,7 +40,7 @@ def empty_held_issue(payload):
     return not payload["items"] and payload["counts"].get("held", 0) > 0
 
 
-EVENT_RECOUNT_REASON = "07:30 마감 수집분 전체를 다시 집계하고 매체별 약칭과 동일 행사명을 대조해 대표 기사 1개로 통합"
+EVENT_RECOUNT_REASON = "07:30 마감 수집분 전체를 다시 집계하고 기업 약칭·행사명·사업 일정을 대조해 사건별 대표 기사 1개를 선정"
 
 
 def window(issue_date, cutoff=None):
