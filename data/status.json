@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-12 20:00:05",
+  "checked_at": "2026-12-13 06:00:09",
   "sites": [
     {
       "id": "notice",
@@ -30,7 +30,7 @@
       "color": "#0ea5e9",
       "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M",
       "error": null,
-      "new_count": 3,
+      "new_count": 2,
       "new_items": [
         {
           "num": "ME20260143",
@@ -38,14 +38,6 @@
           "date": "2026-12-09",
           "comp_date": "",
           "status": "본협의(진행)",
-          "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
-        },
-        {
-          "num": "GW20260075",
-          "title": "정선 백전 풍력발전단지 조성사업",
-          "date": "2026-12-07",
-          "comp_date": "2026-12-07",
-          "status": "",
           "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
         },
         {
@@ -126,7 +118,7 @@
     {
       "id": "BLMU",
       "name": "BLMU",
-      "status": "Online",
+      "status": "Offline",
       "url": "http://d243101.connect.ammonit.com/"
     },
     {
