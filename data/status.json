@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-13 20:00:04",
+  "checked_at": "2026-12-14 06:00:06",
   "sites": [
     {
       "id": "notice",
@@ -30,25 +30,8 @@
       "color": "#0ea5e9",
       "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M",
       "error": null,
-      "new_count": 2,
-      "new_items": [
-        {
-          "num": "ME20260143",
-          "title": "영덕 솥발산 풍력발전사업",
-          "date": "2026-12-09",
-          "comp_date": "",
-          "status": "본협의(진행)",
-          "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
-        },
-        {
-          "num": "ME20240052",
-          "title": "포항시 오천읍 오천 풍력발전단지 조성사업",
-          "date": "2024-06-14",
-          "comp_date": "2024-12-09",
-          "status": "본협의(완료)",
-          "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
-        }
-      ],
+      "new_count": 0,
+      "new_items": [],
       "total": 63
     },
     {
