@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-15 12:00:05",
+  "checked_at": "2026-12-15 13:00:05",
   "sites": [
     {
       "id": "notice",
@@ -44,7 +44,7 @@
       "color": "#0ea5e9",
       "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M",
       "error": null,
-      "new_count": 1,
+      "new_count": 3,
       "new_items": [
         {
           "num": "ME20260162",
@@ -52,6 +52,22 @@
           "date": "2026-12-14",
           "comp_date": "",
           "status": "본협의(진행)",
+          "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
+        },
+        {
+          "num": "GW20260176",
+          "title": "간성풍력발전 한전 간성-인제간 가공선로 건설공사",
+          "date": "2026-11-05",
+          "comp_date": "2026-12-15",
+          "status": "본협의(완료)",
+          "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
+        },
+        {
+          "num": "ME20260129",
+          "title": "영덕 강구풍력발전단지 건설사업",
+          "date": "2026-10-23",
+          "comp_date": "2026-11-25",
+          "status": "본협의(완료)",
           "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
         }
       ],
