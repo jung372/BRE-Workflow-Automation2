@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-15 16:00:07",
+  "checked_at": "2026-12-15 17:00:08",
   "sites": [
     {
       "id": "notice",
@@ -44,12 +44,20 @@
       "color": "#0ea5e9",
       "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M",
       "error": null,
-      "new_count": 3,
+      "new_count": 5,
       "new_items": [
         {
           "num": "ME20260162",
           "title": "영덕 문등산 풍력발전사업",
           "date": "2026-12-14",
+          "comp_date": "",
+          "status": "본협의(진행)",
+          "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
+        },
+        {
+          "num": "JN20260091",
+          "title": "천사어의 해상풍력 발전사업(변전소 및 송전선로)",
+          "date": "2026-12-15",
           "comp_date": "",
           "status": "본협의(진행)",
           "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
@@ -69,9 +77,17 @@
           "comp_date": "2026-11-25",
           "status": "본협의(완료)",
           "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
+        },
+        {
+          "num": "ME20240056",
+          "title": "영천 고경풍력발전단지 조성사업",
+          "date": "2024-07-01",
+          "comp_date": "2025-04-01",
+          "status": "변경협의(완료)",
+          "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
         }
       ],
-      "total": 63
+      "total": 64
     },
     {
       "id": "kepco_notice",
