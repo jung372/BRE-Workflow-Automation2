@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-18 20:00:04",
+  "checked_at": "2026-12-19 06:00:06",
   "sites": [
     {
       "id": "notice",
@@ -44,16 +44,8 @@
       "color": "#0ea5e9",
       "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M",
       "error": null,
-      "new_count": 5,
+      "new_count": 4,
       "new_items": [
-        {
-          "num": "ME20260162",
-          "title": "영덕 문등산 풍력발전사업",
-          "date": "2026-12-14",
-          "comp_date": "",
-          "status": "본협의(진행)",
-          "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
-        },
         {
           "num": "JN20260091",
           "title": "천사어의 해상풍력 발전사업(변전소 및 송전선로)",
