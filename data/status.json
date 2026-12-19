@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-19 20:00:04",
+  "checked_at": "2026-12-20 06:00:06",
   "sites": [
     {
       "id": "notice",
@@ -8,15 +8,8 @@
       "color": "#3b82f6",
       "url": "https://www.korec.go.kr/notice/selectNoticeList.do",
       "error": null,
-      "new_count": 1,
-      "new_items": [
-        {
-          "num": "공지",
-          "title": "제331차 전기위원회 회의록",
-          "date": "2026-12-15",
-          "url": "https://www.korec.go.kr/notice/selectNoticeList.do"
-        }
-      ],
+      "new_count": 0,
+      "new_items": [],
       "total": 15
     },
     {
@@ -26,15 +19,8 @@
       "color": "#10b981",
       "url": "https://www.korec.go.kr/notice/result/selectNoticeList.do",
       "error": null,
-      "new_count": 1,
-      "new_items": [
-        {
-          "num": "공지",
-          "title": "제332차 전기위원회 개최 결과",
-          "date": "2026-12-15",
-          "url": "https://www.korec.go.kr/notice/result/selectNoticeList.do"
-        }
-      ],
+      "new_count": 0,
+      "new_items": [],
       "total": 11
     },
     {
@@ -44,41 +30,8 @@
       "color": "#0ea5e9",
       "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M",
       "error": null,
-      "new_count": 4,
-      "new_items": [
-        {
-          "num": "JN20260091",
-          "title": "천사어의 해상풍력 발전사업(변전소 및 송전선로)",
-          "date": "2026-12-15",
-          "comp_date": "",
-          "status": "본협의(진행)",
-          "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
-        },
-        {
-          "num": "GW20260176",
-          "title": "간성풍력발전 한전 간성-인제간 가공선로 건설공사",
-          "date": "2026-11-05",
-          "comp_date": "2026-12-15",
-          "status": "본협의(완료)",
-          "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
-        },
-        {
-          "num": "ME20260129",
-          "title": "영덕 강구풍력발전단지 건설사업",
-          "date": "2026-10-23",
-          "comp_date": "2026-11-25",
-          "status": "본협의(완료)",
-          "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
-        },
-        {
-          "num": "ME20240056",
-          "title": "영천 고경풍력발전단지 조성사업",
-          "date": "2024-07-01",
-          "comp_date": "2025-04-01",
-          "status": "변경협의(완료)",
-          "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
-        }
-      ],
+      "new_count": 0,
+      "new_items": [],
       "total": 64
     },
     {
