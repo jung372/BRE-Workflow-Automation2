@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-25 08:00:10",
+  "checked_at": "2026-12-25 08:05:11",
   "sites": [
     {
       "id": "notice",
@@ -36,19 +36,10 @@
       "icon": "🌬️",
       "color": "#0ea5e9",
       "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M",
-      "error": null,
-      "new_count": 1,
-      "new_items": [
-        {
-          "num": "ME20260133",
-          "title": "영덕 풍력(리파워링) 발전사업",
-          "date": "2026-11-20",
-          "comp_date": "2026-12-17",
-          "status": "변경협의(완료)",
-          "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M"
-        }
-      ],
-      "total": 64
+      "error": "502 Server Error: Bad Gateway for url: https://www.eiass.go.kr/searchApi/search.do",
+      "new_count": 0,
+      "new_items": [],
+      "total": 0
     },
     {
       "id": "kepco_notice",
