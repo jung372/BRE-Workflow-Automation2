@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-25 09:00:10",
+  "checked_at": "2026-12-25 10:00:14",
   "sites": [
     {
       "id": "notice",
@@ -56,7 +56,7 @@
       "icon": "⚡",
       "color": "#f97316",
       "url": "https://online.kepco.co.kr/EWM040D00",
-      "error": "Page.goto: Timeout 40000ms exceeded.\nCall log:\n  - navigating to \"https://online.kepco.co.kr/EWM040D00\", waiting until \"domcontentloaded\"\n",
+      "error": null,
       "new_count": 0,
       "new_items": [],
       "total": 0
