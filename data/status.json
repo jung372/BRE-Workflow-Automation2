@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-29 08:10:07",
+  "checked_at": "2026-12-29 08:15:10",
   "sites": [
     {
       "id": "notice",
@@ -29,10 +29,10 @@
       "icon": "🌬️",
       "color": "#0ea5e9",
       "url": "https://www.eiass.go.kr/biz/base/info/perList.do?menu=biz&biz_gubn=M",
-      "error": null,
+      "error": "502 Server Error: Bad Gateway for url: https://www.eiass.go.kr/searchApi/search.do",
       "new_count": 0,
       "new_items": [],
-      "total": 64
+      "total": 0
     },
     {
       "id": "kepco_notice",
